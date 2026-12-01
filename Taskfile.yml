@@ -1,0 +1,26 @@
+version: '3'
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  server:login:
+    desc: Sign in to Cloudflare with Wrangler
+    cmds:
+      - npx --yes wrangler@4 login
+
+  server:provision:
+    desc: Create the Cloudflare Pages project for Setbook
+    cmds:
+      - bash script/server/create-project.sh
+
+  server:db:provision:
+    desc: Create or reuse the D1 database and configure the Pages binding
+    cmds:
+      - bash script/server/create-database.sh
+
+  server:deploy:
+    desc: Upload Setbook to Cloudflare Pages
+    cmds:
+      - bash script/server/deploy.sh

@@ -8,7 +8,7 @@ function nextSet(name,index,templateSet){
 const exercise=name=>({name,sets:[nextSet(name,0)]})
 const fresh=()=>({title:'Early Morning Workout',start:Date.now(),ex:[exercise('Ab Wheel')],rest:0})
 const key='setbook.workouts.v1'
-const state=JSON.parse(localStorage.getItem(key)||'null')||{logs:[]}
+let state=JSON.parse(localStorage.getItem(key)||'null')||{logs:[]}
 state.session ??= null
 if(!state.manualStart){
   const session=state.session
@@ -20,10 +20,20 @@ if(!state.manualStart){
   }
   state.manualStart=true
 }
-const save=()=>localStorage.setItem(key,JSON.stringify(state))
 state.templates ??= []
 state.timerSettings ??= {seconds:120,enabled:true,trigger:'exercise'}
-save()
+localStorage.setItem(key,JSON.stringify(state))
+const cloudSync=createCloudSync(()=>structuredClone(state), remote=>{
+  state=remote
+  localStorage.setItem(key,JSON.stringify(state))
+  draw()
+})
+const save=()=>{
+  const snapshot=JSON.stringify(state)
+  if(snapshot===localStorage.getItem(key))return
+  localStorage.setItem(key,snapshot)
+  cloudSync.changed()
+}
 let page='workout'
 const clock=v=>Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
 const date=v=>new Date(v).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})
@@ -140,6 +150,8 @@ function drawTemplates(){
 function drawSettings(){
   const prefs=state.timerSettings
   main.innerHTML='<section class="hero"><h1>Settings</h1>'+art+'</section><form id="timer-settings" class="card prefs"><h2>Rest timer</h2><label>Default duration (seconds)<input name="seconds" required type="number" min="1" step="1" inputmode="numeric" value="'+prefs.seconds+'"></label><label class="switch"><input name="enabled" type="checkbox" '+(prefs.enabled?'checked':'')+'> Start rest automatically</label><label>Start the timer after<select name="trigger"><option value="exercise">All sets of an exercise</option><option value="set">Each completed set</option></select></label><button class="solid">Save settings</button> <span role="status" id="saved"></span></form>'
+  main.insertAdjacentHTML('beforeend','<section id="cloud-sync" class="card prefs"></section>')
+  cloudSync.render()
   const form=$('#timer-settings'), fields=form.elements
   fields.trigger.value=prefs.trigger
   fields.trigger.disabled=!prefs.enabled
@@ -156,4 +168,4 @@ function drawSettings(){
 $('#settings').onclick=()=>{page='settings';draw()}
 document.querySelector('.dock').addEventListener('click',()=>window.scrollTo(0,0))
 $('#templates').onclick=()=>{page='templates';draw()}
-draw();setInterval(tick,1000)
+draw();setInterval(tick,1000);cloudSync.sync()
