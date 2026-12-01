@@ -1,10 +1,15 @@
 const $=s=>document.querySelector(s), main=$('#main'), modal=$('#modal')
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
-const blank=()=>({kg:'',reps:'',done:false})
-const exercise=name=>({name,sets:[blank()]})
+function nextSet(name,index,templateSet){
+  const previous=last(name)
+  const values=previous[index] ?? templateSet ?? previous.at(-1)
+  return {kg:values?.kg ?? '',reps:values?.reps ?? '',done:false}
+}
+const exercise=name=>({name,sets:[nextSet(name,0)]})
 const fresh=()=>({title:'Early Morning Workout',start:Date.now(),ex:[exercise('Ab Wheel')],rest:0})
 const key='setbook.workouts.v1'
-const state=JSON.parse(localStorage.getItem(key)||'null')||{session:fresh(),logs:[]}
+const state=JSON.parse(localStorage.getItem(key)||'null')||{logs:[]}
+if(!('session' in state))state.session=fresh()
 const save=()=>localStorage.setItem(key,JSON.stringify(state))
 state.templates ??= []
 save()
@@ -41,7 +46,7 @@ if(a==='save-template'){
 if(a==='use-template'){
   const routine=state.templates[Number(b.closest('[data-template]').dataset.template)]
   const start=()=>{
-    state.session={title:routine.title,start:Date.now(),rest:0,ex:copyRoutine(routine)}
+    state.session={title:routine.title,start:Date.now(),rest:0,ex:routine.ex.map(e=>({name:e.name,sets:e.sets.map((t,index)=>nextSet(e.name,index,t))}))}
     page='workout'
     commit()
   }
@@ -70,7 +75,7 @@ if(a==='edit-set'){
   }
   return
 }
-if(a==='set')e.sets.push(blank())
+if(a==='set')e.sets.push(nextSet(e.name,e.sets.length))
 if(a==='check'){const r=b.closest('tr'),t=e.sets[r.dataset.set];if(!t.done){for(const el of r.querySelectorAll('input')){if(!el.checkValidity()||(el.dataset.field==='reps'&&!el.value)){el.focus();el.setCustomValidity('Enter a valid '+(el.dataset.field==='reps'?'rep count':'weight')+'.');el.reportValidity();el.setCustomValidity('');return}}s.rest=Date.now()+120000}t.done=!t.done}
 if(a==='timer')s.rest=s.rest>Date.now()?0:Date.now()+120000
 if(a==='exercise'||a==='rename'){dialog('<h2>'+(a==='exercise'?'Add exercise':'Rename workout')+'</h2><form id="entry"><input required maxlength="80" aria-label="Name" placeholder="Exercise name" value="'+(a==='rename'?esc(s.title):'')+'">'+(a==='exercise'?'<div class="choices">'+names.map(n=>'<button type="button" data-name="'+n+'">'+n+'</button>').join('')+'</div>':'')+'<button class="solid">'+(a==='exercise'?'Add exercise':'Save name')+'</button></form>');const form=$('#entry');form.onclick=event=>{if(event.target.dataset.name){form.querySelector('input').value=event.target.dataset.name;form.requestSubmit()}};form.onsubmit=event=>{event.preventDefault();const n=form.querySelector('input').value.trim();if(!n)return;if(a==='exercise')s.ex.push(exercise(n));else s.title=n;modal.close();commit()};form.querySelector('input').focus();return}
