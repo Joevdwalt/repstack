@@ -6,6 +6,7 @@ const fresh=()=>({title:'Early Morning Workout',start:Date.now(),ex:[exercise('A
 const key='setbook.workouts.v1'
 const state=JSON.parse(localStorage.getItem(key)||'null')||{session:fresh(),logs:[]}
 const save=()=>localStorage.setItem(key,JSON.stringify(state))
+state.templates ??= []
 save()
 let page=state.session?'workout':'history'
 const clock=v=>Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
@@ -17,12 +18,14 @@ function last(name){for(const log of state.logs){const e=log.ex.find(x=>x.name.t
 function format(t){return (Number(t.kg)?t.kg+' kg × ':'')+t.reps+(Number(t.kg)?'':' reps')}
 function card(e,i){const prior=last(e.name)
 return '<article class="card" data-ex="'+i+'"><div class="row"><div class="exercise-title"><span class="symbol" aria-hidden="true">◎</span><h3>'+esc(e.name)+'</h3></div>'+button('remove','Remove','quiet tiny')+'</div><table class="tbl"><thead><tr><th>Set</th><th>Previous</th><th>+kg</th><th>Reps</th><th>Done</th><th>Edit</th></tr></thead><tbody>'+e.sets.map((t,j)=>'<tr data-set="'+j+'"><td>'+ (j+1)+'</td><td class="prev">'+(prior[j]?esc(format(prior[j])):'—')+'</td>'+['kg','reps'].map(f=>'<td><input type="number" inputmode="'+(f==='kg'?'decimal':'numeric')+'" min="'+(f==='kg'?0:1)+'" step="'+(f==='kg'?'any':'1')+'" data-field="'+f+'" aria-label="'+esc(e.name)+' set '+(j+1)+' '+f+'" placeholder="–" value="'+esc(t[f])+'" '+(t.done?'disabled':'')+'></td>').join('')+'<td><button aria-label="Toggle set '+(j+1)+' completion" aria-pressed="'+t.done+'" class="check '+(t.done?'yes':'')+'" data-act="check">✓</button></td><td><button class="edit-set" data-act="edit-set" aria-label="Edit set '+(j+1)+'">Edit</button></td></tr>').join('')+'</tbody></table>'+button('set','+ Add set','wide')+'</article>'}
-function draw(){const s=state.session, history=page==='history';$('#active').classList.toggle('on',!history);$('#history').classList.toggle('on',history)
+function draw(){const s=state.session, history=page==='history';$('#active').classList.toggle('on',page==='workout');$('#history').classList.toggle('on',history)
+$('#templates').classList.toggle('on',page==='templates')
+if(page==='templates'){drawTemplates();return}
 const title=history?'Workout history':s?s.title:'Workout log'
 main.innerHTML='<section class="hero"><span class="kicker">'+(history?'Training archive':s?'● Session in progress':'Training journal')+'</span><h1>'+esc(title)+'</h1><span class="meta">'+(history?state.logs.length+' saved sessions':s?date(s.start)+' &nbsp;·&nbsp; <span id="elapsed"></span>':'Start a session to log your sets.')+'</span>'+art+'</section>'
-if(history||!s){main.innerHTML+='<section class="card hist"><div class="heading"><h2>Sessions</h2>'+button(s?'resume':'new',s?'Resume workout':'Start workout','solid')+'</div>'+(state.logs.length?state.logs.map(l=>'<details><summary>'+esc(l.title)+' · '+date(l.start)+'</summary><p>'+clock(Math.floor((l.end-l.start)/1000))+' duration</p>'+l.ex.map(e=>'<p><b>'+esc(e.name)+'</b><br>'+e.sets.map(t=>esc(format(t))).join(' &nbsp;·&nbsp; ')+'</p>').join('')+'</details>').join(''):'<p>Your finished workouts will appear here.</p>')+'</section>';return}
+if(history||!s){main.innerHTML+='<section class="card hist"><div class="heading"><h2>Sessions</h2>'+button(s?'resume':'new',s?'Resume workout':'Start workout','solid')+'</div>'+(state.logs.length?state.logs.map((l,index)=>'<details data-log="'+index+'"><summary>'+esc(l.title)+' · '+date(l.start)+'</summary><p>'+clock(Math.floor((l.end-l.start)/1000))+' duration</p>'+l.ex.map(e=>'<p><b>'+esc(e.name)+'</b><br>'+e.sets.map(t=>esc(format(t))).join(' &nbsp;·&nbsp; ')+'</p>').join('')+button('save-template','Save as template')+'</details>').join(''):'<p>Your finished workouts will appear here.</p>')+'</section>';return}
 const sets=all(s),done=sets.filter(t=>t.done)
-main.innerHTML+='<div class="layout"><section><div class="heading"><h2>Exercises</h2>'+button('exercise','+ Add exercise','add')+'</div>'+s.ex.map(card).join('')+'</section><aside><section class="card rest"><div class="row"><span class="mini">◴ &nbsp; Rest timer</span><span class="mini">2 MIN</span></div><div id="timer" class="time"></div>'+button('timer','Start timer','wide')+'</section><section class="card summary"><div class="row"><h3>Session summary</h3></div><div class="stat">Exercises <b>'+s.ex.length+'</b></div><div class="stat">Completed sets <b>'+done.length+' / '+sets.length+'</b></div><div class="stat">Volume <b>'+done.reduce((a,t)=>a+t.kg*t.reps,0).toLocaleString()+' kg</b></div>'+button('finish','Finish workout','solid')+'</section><div class="row">'+button('rename','Rename workout','quiet')+button('cancel','Cancel workout','quiet')+'</div></aside></div>';tick()}
+main.innerHTML+='<div class="layout"><section><div class="heading"><h2>Exercises</h2>'+button('exercise','+ Add exercise','add')+'</div>'+s.ex.map(card).join('')+'</section><aside><section class="card rest"><div class="row"><span class="mini">◴ &nbsp; Rest timer</span><span class="mini">2 MIN</span></div><div id="timer" class="time"></div>'+button('timer','Start timer','wide')+'</section><section class="card summary"><div class="row"><h3>Session summary</h3></div><div class="stat">Exercises <b>'+s.ex.length+'</b></div><div class="stat">Completed sets <b>'+done.length+' / '+sets.length+'</b></div><div class="stat">Volume <b>'+done.reduce((a,t)=>a+t.kg*t.reps,0).toLocaleString()+' kg</b></div>'+button('finish','Finish workout','solid')+button('save-template','Save as template','outline save-template')+'</section><div class="row">'+button('rename','Rename workout','quiet')+button('cancel','Cancel workout','quiet')+'</div></aside></div>';tick()}
 function tick(){const s=state.session;if(!s||!$('#elapsed'))return;$('#elapsed').textContent=clock(Math.max(0,Math.floor((Date.now()-s.start)/1000)))+' elapsed';const rem=Math.max(0,Math.ceil((s.rest-Date.now())/1000));$('#timer').textContent=clock(rem|| (s.rest?0:120));$('[data-act="timer"]').textContent=rem?'Skip rest':'Start timer'}
 function dialog(html){$('#content').innerHTML=html;modal.showModal()}
 function commit(){save();draw()}
@@ -30,6 +33,25 @@ $('#active').onclick=()=>{page='workout';draw()};$('#history').onclick=()=>{page
 document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset.field){state.session.ex[t.closest('[data-ex]').dataset.ex].sets[t.closest('tr').dataset.set][t.dataset.field]=t.value;save()}})
 const names=['Ab Wheel','Bench Press','Squat','Deadlift','Lat Pulldown','Shoulder Press','Seated Row','Biceps Curl']
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,s=state.session,i=Number(b.closest('[data-ex]')?.dataset.ex),e=s?.ex[i]
+if(a==='save-template'){
+  const record=b.closest('[data-log]')
+  promptTemplate(record ? state.logs[Number(record.dataset.log)] : s)
+  return
+}
+if(a==='use-template'){
+  const routine=state.templates[Number(b.closest('[data-template]').dataset.template)]
+  const start=()=>{
+    state.session={title:routine.title,start:Date.now(),rest:0,ex:copyRoutine(routine)}
+    page='workout'
+    commit()
+  }
+  if(s && (all(s).some(t=>t.done || t.kg!=='' || t.reps!=='') || s.ex.length!==1 || s.ex[0]?.name!=='Ab Wheel' || all(s).length!==1 || s.title!=='Early Morning Workout')){
+    dialog('<h2>Replace active workout?</h2><p>Starting this template will discard your current session.</p><button class="outline" id="keep">Keep workout</button> <button class="solid" id="replace">Start template</button>')
+    $('#keep').onclick=()=>modal.close()
+    $('#replace').onclick=()=>{modal.close();start()}
+  }else start()
+  return
+}
 if(a==='new'){state.session=fresh();page='workout'}
 if(a==='resume')page='workout'
 if(a==='edit-set'){
@@ -54,4 +76,35 @@ if(a==='timer')s.rest=s.rest>Date.now()?0:Date.now()+120000
 if(a==='exercise'||a==='rename'){dialog('<h2>'+(a==='exercise'?'Add exercise':'Rename workout')+'</h2><form id="entry"><input required maxlength="80" aria-label="Name" placeholder="Exercise name" value="'+(a==='rename'?esc(s.title):'')+'">'+(a==='exercise'?'<div class="choices">'+names.map(n=>'<button type="button" data-name="'+n+'">'+n+'</button>').join('')+'</div>':'')+'<button class="solid">'+(a==='exercise'?'Add exercise':'Save name')+'</button></form>');const form=$('#entry');form.onclick=event=>{if(event.target.dataset.name){form.querySelector('input').value=event.target.dataset.name;form.requestSubmit()}};form.onsubmit=event=>{event.preventDefault();const n=form.querySelector('input').value.trim();if(!n)return;if(a==='exercise')s.ex.push(exercise(n));else s.title=n;modal.close();commit()};form.querySelector('input').focus();return}
 if(['cancel','finish','remove'].includes(a)){const count=all(s).filter(t=>t.done).length;if(a==='finish'&&!count){dialog('<h2>No completed sets yet</h2><p>Enter your reps and tick a set to save it in your workout.</p>');return}dialog('<h2>'+({finish:'Finish workout?',cancel:'Cancel workout?',remove:'Remove exercise?'})[a]+'</h2><p>'+({finish:'Save '+count+' completed set'+(count===1?'':'s')+' to your history. Unchecked sets are left out.',cancel:'Discard this session and its sets?',remove:'Remove '+esc(e?.name||'')+' and its sets from this session?'})[a]+'</p><button id="confirm" class="solid">'+({finish:'Save workout',cancel:'Discard session',remove:'Remove exercise'})[a]+'</button>');$('#confirm').onclick=()=>{if(a==='remove')s.ex.splice(i,1);else{if(a==='finish')state.logs.unshift({...s,end:Date.now(),ex:s.ex.map(x=>({...x,sets:x.sets.filter(t=>t.done)})).filter(x=>x.sets.length)});state.session=null;page='history'}modal.close();commit()};return}
 commit()})
+function copyRoutine(record){
+  return record.ex.map(exercise=>({
+    name:exercise.name,
+    sets:exercise.sets.map(set=>({kg:set.kg,reps:set.reps,done:false}))
+  }))
+}
+function promptTemplate(record){
+  if(!record.ex.length){dialog('<h2>Add an exercise first</h2>');return}
+  dialog('<h2>Save as template</h2><form id="template-form"><label>Template name<input required maxlength="80" value="'+esc(record.title)+'"></label><button class="solid">Save template</button></form>')
+  const form=$('#template-form'), input=form.querySelector('input')
+  input.focus()
+  input.select()
+  form.onsubmit=event=>{
+    event.preventDefault()
+    const title=input.value.trim()
+    if(!title){input.focus();return}
+    state.templates.unshift({title,ex:copyRoutine(record)})
+    modal.close()
+    page='templates'
+    commit()
+  }
+}
+function drawTemplates(){
+  main.innerHTML='<section class="hero"><h1>Workout templates</h1>'+art+'</section><section class="hist">'+
+    (state.templates.length?state.templates.map((routine,index)=>
+      '<article class="card" data-template="'+index+'"><h2>'+esc(routine.title)+'</h2><ul>'+
+      routine.ex.map(ex=>'<li>'+esc(ex.name)+' · '+ex.sets.length+' sets</li>').join('')+
+      '</ul>'+button('use-template','Start workout','solid')+'</article>'
+    ).join(''):'<div class="card"><h2>No templates yet</h2><p>Choose “Save as template” in your active workout or open a finished workout in History.</p></div>')+'</section>'
+}
+$('#templates').onclick=()=>{page='templates';draw()}
 draw();setInterval(tick,1000)
