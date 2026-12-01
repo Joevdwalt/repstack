@@ -9,12 +9,22 @@ const exercise=name=>({name,sets:[nextSet(name,0)]})
 const fresh=()=>({title:'Early Morning Workout',start:Date.now(),ex:[exercise('Ab Wheel')],rest:0})
 const key='setbook.workouts.v1'
 const state=JSON.parse(localStorage.getItem(key)||'null')||{logs:[]}
-if(!('session' in state))state.session=fresh()
+state.session ??= null
+if(!state.manualStart){
+  const session=state.session
+  const first=session?.ex[0]
+  const set=first?.sets[0]
+  if(session?.title==='Early Morning Workout' && !session.rest && session.ex.length===1 &&
+    first.name==='Ab Wheel' && first.sets.length===1 && !set.done && set.kg==='' && set.reps===''){
+    state.session=null
+  }
+  state.manualStart=true
+}
 const save=()=>localStorage.setItem(key,JSON.stringify(state))
 state.templates ??= []
 state.timerSettings ??= {seconds:120,enabled:true,trigger:'exercise'}
 save()
-let page=state.session?'workout':'history'
+let page='workout'
 const clock=v=>Math.floor(v/60)+':'+String(v%60).padStart(2,'0')
 const date=v=>new Date(v).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})
 const all=s=>s.ex.flatMap(e=>e.sets)
@@ -35,7 +45,11 @@ if(page==='settings'){drawSettings();return}
 if(page==='templates'){drawTemplates();return}
 const title=history?'Workout history':s?s.title:'Workout log'
 main.innerHTML='<section class="hero"><span class="kicker">'+(history?'Training archive':s?'● Session in progress':'Training journal')+'</span><h1>'+esc(title)+'</h1><span class="meta">'+(history?state.logs.length+' saved sessions':s?date(s.start)+' &nbsp;·&nbsp; <span id="elapsed"></span>':'Start a session to log your sets.')+'</span>'+art+'</section>'
-if(history||!s){main.innerHTML+='<section class="card hist"><div class="heading"><h2>Sessions</h2>'+button(s?'resume':'new',s?'Resume workout':'Start workout','solid')+'</div>'+(state.logs.length?state.logs.map((l,index)=>'<details data-log="'+index+'"><summary>'+esc(l.title)+' · '+date(l.start)+'</summary><p>'+clock(Math.floor((l.end-l.start)/1000))+' duration</p>'+l.ex.map(e=>'<p><b>'+esc(e.name)+'</b><br>'+e.sets.map(t=>esc(format(t))).join(' &nbsp;·&nbsp; ')+'</p>').join('')+button('save-template','Save as template')+'</details>').join(''):'<p>Your finished workouts will appear here.</p>')+'</section>';return}
+if(!history && !s){
+  main.innerHTML+='<section class="card hist"><div class="heading"><h2>Quick start</h2></div>'+button('new','Start workout','solid')+' '+button('browse-templates','Choose template')+'</section>'
+  return
+}
+if(history){main.innerHTML+='<section class="card hist"><div class="heading"><h2>Sessions</h2>'+button(s?'resume':'new',s?'Resume workout':'Start workout','solid')+'</div>'+(state.logs.length?state.logs.map((l,index)=>'<details data-log="'+index+'"><summary>'+esc(l.title)+' · '+date(l.start)+'</summary><p>'+clock(Math.floor((l.end-l.start)/1000))+' duration</p>'+l.ex.map(e=>'<p><b>'+esc(e.name)+'</b><br>'+e.sets.map(t=>esc(format(t))).join(' &nbsp;·&nbsp; ')+'</p>').join('')+button('save-template','Save as template')+'</details>').join(''):'<p>Your finished workouts will appear here.</p>')+'</section>';return}
 const sets=all(s),done=sets.filter(t=>t.done)
 main.innerHTML+='<div class="layout"><section><div class="heading"><h2>Exercises</h2>'+button('exercise','+ Add exercise','add')+'</div>'+s.ex.map(card).join('')+'</section><aside><section class="card rest"><div class="row"><span class="mini">◴ &nbsp; Rest timer</span><span class="mini">'+clock(state.timerSettings.seconds)+'</span></div><div id="timer" class="time"></div>'+button('timer','Start timer','wide')+'</section><section class="card summary"><div class="row"><h3>Session summary</h3></div><div class="stat">Exercises <b>'+s.ex.length+'</b></div><div class="stat">Completed sets <b>'+done.length+' / '+sets.length+'</b></div><div class="stat">Volume <b>'+done.reduce((a,t)=>a+t.kg*t.reps,0).toLocaleString()+' kg</b></div>'+button('finish','Finish workout','solid')+button('save-template','Save as template','outline save-template')+'</section><div class="row">'+button('rename','Rename workout','quiet')+button('cancel','Cancel workout','quiet')+'</div></aside></div>';tick()}
 function tick(){const s=state.session;if(!s||!$('#elapsed'))return;$('#elapsed').textContent=clock(Math.max(0,Math.floor((Date.now()-s.start)/1000)))+' elapsed';const rem=Math.max(0,Math.ceil((s.rest-Date.now())/1000));$('#timer').textContent=clock(rem|| (s.rest?0:state.timerSettings.seconds));$('[data-act="timer"]').textContent=rem?'Skip rest':'Start timer'}
@@ -57,14 +71,15 @@ if(a==='use-template'){
     page='workout'
     commit()
   }
-  if(s && (all(s).some(t=>t.done || t.kg!=='' || t.reps!=='') || s.ex.length!==1 || s.ex[0]?.name!=='Ab Wheel' || all(s).length!==1 || s.title!=='Early Morning Workout')){
+  if(s){
     dialog('<h2>Replace active workout?</h2><p>Starting this template will discard your current session.</p><button class="outline" id="keep">Keep workout</button> <button class="solid" id="replace">Start template</button>')
     $('#keep').onclick=()=>modal.close()
     $('#replace').onclick=()=>{modal.close();start()}
   }else start()
   return
 }
-if(a==='new'){state.session=fresh();page='workout'}
+if(a==='browse-templates')page='templates'
+if(a==='new' && !s){state.session=fresh();page='workout'}
 if(a==='resume')page='workout'
 if(a==='edit-set'){
   const index=Number(b.closest('tr').dataset.set), set=e.sets[index]
