@@ -16,7 +16,7 @@ const button=(act,label,cls='outline')=>'<button class="'+cls+'" data-act="'+act
 function last(name){for(const log of state.logs){const e=log.ex.find(x=>x.name.toLowerCase()===name.toLowerCase());if(e)return e.sets}return []}
 function format(t){return (Number(t.kg)?t.kg+' kg × ':'')+t.reps+(Number(t.kg)?'':' reps')}
 function card(e,i){const prior=last(e.name)
-return '<article class="card" data-ex="'+i+'"><div class="row"><div class="exercise-title"><span class="symbol" aria-hidden="true">◎</span><h3>'+esc(e.name)+'</h3></div>'+button('remove','Remove','quiet tiny')+'</div><table class="tbl"><thead><tr><th>Set</th><th>Previous</th><th>+kg</th><th>Reps</th><th>Done</th></tr></thead><tbody>'+e.sets.map((t,j)=>'<tr data-set="'+j+'"><td>'+ (j+1)+'</td><td class="prev">'+(prior[j]?esc(format(prior[j])):'—')+'</td>'+['kg','reps'].map(f=>'<td><input type="number" inputmode="'+(f==='kg'?'decimal':'numeric')+'" min="'+(f==='kg'?0:1)+'" step="'+(f==='kg'?'any':'1')+'" data-field="'+f+'" aria-label="'+esc(e.name)+' set '+(j+1)+' '+f+'" placeholder="–" value="'+esc(t[f])+'" '+(t.done?'disabled':'')+'></td>').join('')+'<td><button aria-label="Toggle set '+(j+1)+' completion" aria-pressed="'+t.done+'" class="check '+(t.done?'yes':'')+'" data-act="check">✓</button></td></tr>').join('')+'</tbody></table>'+button('set','+ Add set','wide')+'</article>'}
+return '<article class="card" data-ex="'+i+'"><div class="row"><div class="exercise-title"><span class="symbol" aria-hidden="true">◎</span><h3>'+esc(e.name)+'</h3></div>'+button('remove','Remove','quiet tiny')+'</div><table class="tbl"><thead><tr><th>Set</th><th>Previous</th><th>+kg</th><th>Reps</th><th>Done</th><th>Edit</th></tr></thead><tbody>'+e.sets.map((t,j)=>'<tr data-set="'+j+'"><td>'+ (j+1)+'</td><td class="prev">'+(prior[j]?esc(format(prior[j])):'—')+'</td>'+['kg','reps'].map(f=>'<td><input type="number" inputmode="'+(f==='kg'?'decimal':'numeric')+'" min="'+(f==='kg'?0:1)+'" step="'+(f==='kg'?'any':'1')+'" data-field="'+f+'" aria-label="'+esc(e.name)+' set '+(j+1)+' '+f+'" placeholder="–" value="'+esc(t[f])+'" '+(t.done?'disabled':'')+'></td>').join('')+'<td><button aria-label="Toggle set '+(j+1)+' completion" aria-pressed="'+t.done+'" class="check '+(t.done?'yes':'')+'" data-act="check">✓</button></td><td><button class="edit-set" data-act="edit-set" aria-label="Edit set '+(j+1)+'">Edit</button></td></tr>').join('')+'</tbody></table>'+button('set','+ Add set','wide')+'</article>'}
 function draw(){const s=state.session, history=page==='history';$('#active').classList.toggle('on',!history);$('#history').classList.toggle('on',history)
 const title=history?'Workout history':s?s.title:'Workout log'
 main.innerHTML='<section class="hero"><span class="kicker">'+(history?'Training archive':s?'● Session in progress':'Training journal')+'</span><h1>'+esc(title)+'</h1><span class="meta">'+(history?state.logs.length+' saved sessions':s?date(s.start)+' &nbsp;·&nbsp; <span id="elapsed"></span>':'Start a session to log your sets.')+'</span>'+art+'</section>'
@@ -32,6 +32,22 @@ const names=['Ab Wheel','Bench Press','Squat','Deadlift','Lat Pulldown','Shoulde
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,s=state.session,i=Number(b.closest('[data-ex]')?.dataset.ex),e=s?.ex[i]
 if(a==='new'){state.session=fresh();page='workout'}
 if(a==='resume')page='workout'
+if(a==='edit-set'){
+  const index=Number(b.closest('tr').dataset.set), set=e.sets[index]
+  dialog('<h2>Edit set '+(index+1)+'</h2><p>'+esc(e.name)+'</p><form id="edit-reps"><label>Reps<input type="number" inputmode="numeric" min="1" step="1" '+(set.done?'required ':'')+'value="'+esc(set.reps)+'"></label><div class="row"><button type="button" id="remove-set" class="outline">Remove set</button><button class="solid">Save reps</button></div></form>')
+  $('#edit-reps').onsubmit=event=>{
+    event.preventDefault()
+    set.reps=event.target.querySelector('input').value
+    modal.close()
+    commit()
+  }
+  $('#remove-set').onclick=()=>{
+    e.sets.splice(index,1)
+    modal.close()
+    commit()
+  }
+  return
+}
 if(a==='set')e.sets.push(blank())
 if(a==='check'){const r=b.closest('tr'),t=e.sets[r.dataset.set];if(!t.done){for(const el of r.querySelectorAll('input')){if(!el.checkValidity()||(el.dataset.field==='reps'&&!el.value)){el.focus();el.setCustomValidity('Enter a valid '+(el.dataset.field==='reps'?'rep count':'weight')+'.');el.reportValidity();el.setCustomValidity('');return}}s.rest=Date.now()+120000}t.done=!t.done}
 if(a==='timer')s.rest=s.rest>Date.now()?0:Date.now()+120000
