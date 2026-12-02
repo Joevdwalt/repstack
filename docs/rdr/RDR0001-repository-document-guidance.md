@@ -12,6 +12,8 @@ Repstack needs a consistent way to name, find, and understand its project docume
 
 Keep project documents in `docs/`, with a folder for each document type. The [repository README](../../README.md) is the documentation index.
 
+ADRs in `docs/adr/` and RDRs in `docs/rdr/` must follow the same rules for document structure, status values, and filenames.
+
 ### Document structure
 
 Place the title at the top, followed by a metadata table with these required fields.
@@ -35,7 +37,7 @@ Use **Context**, **Decision**, and **Consequences** to explain why the record ex
 
 Use the format `<prefix><number>-<document-name>.md`.
 
-- Use three uppercase letters for the document type prefix, such as `RDR` for documents in `docs/rdr/`.
+- Use three uppercase letters for the document type prefix. Use `ADR` in `docs/adr/` and `RDR` in `docs/rdr/`.
 - Number documents sequentially within each folder. Start at `0001`, use leading zeros to write at least four digits, and increment the number for each new document in that folder.
 - Separate words in the document name with hyphens. Save every document as Markdown with the `.md` extension.
 
