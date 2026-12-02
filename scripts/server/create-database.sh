@@ -40,6 +40,7 @@ node -e '
     name,
     pages_build_output_dir: "./dist",
     compatibility_date: "2026-12-01",
+    compatibility_flags: ["nodejs_compat"],
     d1_databases: [{ binding: "DB", database_name, database_id }],
     env: { preview: { d1_databases: [] } }
   };

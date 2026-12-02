@@ -1,14 +1,32 @@
 import { createCloudSync } from './cloud-sync/cloud-sync.js'
+import { requireAccount, type User } from './auth/auth.js'
 import { requireElement } from './shared/elements.js'
-import { loadWorkout, WORKOUT_STORAGE_KEY } from './shared/workout-storage.js'
+import { loadWorkout } from './shared/workout-storage.js'
+import { moveControls, moveItem } from './workout/reorder.js'
+import { createCollapsibleMotion } from './workout/collapsible.js'
+import { startTopography } from './background/topography.js'
 import { isTimerTrigger, type Exercise, type Routine, type Session, type WorkoutSet, type WorkoutSnapshot } from './shared/workouts.js'
 
 const main=requireElement('#main',HTMLElement)
-const savedWorkout=loadWorkout(localStorage)
-if(savedWorkout) startApp(savedWorkout)
-else main.innerHTML='<section class="card" role="alert"><h1>Could not load workouts</h1><p>Your saved workout data is still on this device.</p></section>'
+// A decorative background must never prevent signing in or logging a workout.
+try { startTopography() } catch (error) { console.warn('Background unavailable',error) }
+void requireAccount((user,importLocal)=>{
+  const storageKey='setbook.workouts.account.'+user.id
+  if(importLocal && localStorage.getItem(storageKey)===null){
+    const previous=loadWorkout(localStorage)
+    if(!previous){
+      main.innerHTML='<section class="card" role="alert"><h1>Could not load workouts</h1><p>Your saved workout data is still on this device. Reload to continue without importing it.</p></section>'
+      return
+    }
+    localStorage.setItem(storageKey,JSON.stringify(previous))
+  }
+  const savedWorkout=loadWorkout(localStorage,storageKey)
+  if(savedWorkout) startApp(savedWorkout,user,storageKey)
+  else main.innerHTML='<section class="card" role="alert"><h1>Could not load workouts</h1><p>Your saved workout data is still on this device.</p></section>'
+})
 
-function startApp(state: WorkoutSnapshot){
+function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
+  const revealedExercises=new WeakSet<Exercise>()
   const $=(selector: string)=>requireElement(selector,HTMLElement)
   const modal=requireElement('#modal',HTMLDialogElement)
   const esc=(v: unknown)=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] ?? c))
@@ -18,16 +36,16 @@ function startApp(state: WorkoutSnapshot){
     return {kg:values?.kg ?? '',reps:values?.reps ?? '',done:false}
   }
   const exercise=(name: string): Exercise=>({name,sets:[nextSet(name,0)]})
-  const fresh=(): Session=>({title:'Early Morning Workout',start:Date.now(),ex:[exercise('Ab Wheel')],rest:0})
-  const cloudSync=createCloudSync(()=>structuredClone(state), remote=>{
-    localStorage.setItem(WORKOUT_STORAGE_KEY,JSON.stringify(remote))
+  const fresh=(): Session=>({title:'Early Morning Workout',start:Date.now(),ex:[],rest:0})
+  const cloudSync=createCloudSync(user,()=>structuredClone(state), remote=>{
+    localStorage.setItem(storageKey,JSON.stringify(remote))
     state=remote
     draw()
   })
   const save=()=>{
     const snapshot=JSON.stringify(state)
-    if(snapshot===localStorage.getItem(WORKOUT_STORAGE_KEY))return
-    localStorage.setItem(WORKOUT_STORAGE_KEY,snapshot)
+    if(snapshot===localStorage.getItem(storageKey))return
+    localStorage.setItem(storageKey,snapshot)
     cloudSync.changed()
   }
   let page='workout'
@@ -46,7 +64,9 @@ function startApp(state: WorkoutSnapshot){
   function card(exercise: Exercise,index: number){
     const prior=last(exercise.name)
     return `<article class="card exercise-card" data-ex="${index}">
-      <div class="heading"><h3>${esc(exercise.name)}</h3>${button('remove','Remove','quiet')}</div>
+      <div class="heading"><h3><button type="button" class="exercise-toggle" data-act="toggle-exercise" aria-expanded="${!exercise.collapsed}" aria-controls="exercise-sets-${index}" aria-label="${exercise.collapsed?'Expand':'Collapse'} ${esc(exercise.name)}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><span>${esc(exercise.name)}</span></button></h3><div class="exercise-actions">${moveControls('exercise',index,state.session?.ex.length ?? 0)}${button('remove','Remove','quiet')}</div></div>
+      <p class="exercise-overview"${exercise.collapsed?'':' hidden'}>${exercise.sets.filter(set=>set.done).length} of ${exercise.sets.length} sets completed</p>
+      <div id="exercise-sets-${index}" class="exercise-details" data-state="${exercise.collapsed?'closed':'open'}"${exercise.collapsed?' hidden inert':''}>
       <ol class="set-list">${exercise.sets.map((set,i)=>{
         const name=esc(exercise.name)+' set '+(i+1)
         return `<li class="set-row" data-set="${i}">
@@ -56,16 +76,41 @@ function startApp(state: WorkoutSnapshot){
             <label>Reps<input type="number" inputmode="numeric" min="1" step="1" data-field="reps" aria-label="${name} reps" value="${esc(set.reps)}" placeholder="–"${set.done?' disabled':''}></label>
             <button type="button" class="check" data-act="check" aria-label="Complete ${name}" aria-pressed="${set.done}"><span aria-hidden="true">✓</span></button>
           </div>
-          <button type="button" class="quiet edit-set" data-act="edit-set" aria-label="Edit ${name}">Edit</button>
+          <div class="set-actions">${moveControls('set',i,exercise.sets.length)}<button type="button" class="quiet edit-set" data-act="edit-set" aria-label="Edit ${name}">Edit</button></div>
         </li>`
       }).join('')}</ol>
       ${button('set','+ Add set','outline add-set')}
+      </div>
     </article>`
   }
   function titleBlock(title: string,description=''){
     return `<section class="page-title"><h1>${esc(title)}</h1>${description?`<p>${description}</p>`:''}</section>`
   }
+  function setExerciseCollapsed(entry: Exercise,index: number,collapsed: boolean){
+    entry.collapsed=collapsed
+    const panel=$('[data-ex="'+index+'"]')
+    const toggle=requireElement('[data-act="toggle-exercise"]',HTMLButtonElement,panel)
+    collapsibleMotion.setOpen(requireElement('#exercise-sets-'+index,HTMLElement,panel),!collapsed,toggle)
+    const overview=requireElement('.exercise-overview',HTMLElement,panel)
+    overview.textContent=entry.sets.filter(set=>set.done).length+' of '+entry.sets.length+' sets completed'
+    collapsibleMotion.setOpen(overview,collapsed)
+    toggle.setAttribute('aria-expanded',String(!collapsed))
+    toggle.setAttribute('aria-label',(collapsed?'Expand ':'Collapse ')+entry.name)
+  }
+  function setRestSeconds(seconds: number){
+    const session=state.session
+    if(!session || !Number.isSafeInteger(seconds) || seconds<0 || seconds>86400)return
+    const now=Date.now()
+    if(session.rest>now)session.rest=now+seconds*1000
+    else{
+      state.timerSettings.seconds=Math.max(1,seconds)
+      session.rest=0
+    }
+    save()
+    tick()
+  }
   function draw(){
+    collapsibleMotion.finishAll()
     cancelRestMotion()
     const session=state.session
     for(const tab of ['workout','history','templates','settings']){
@@ -90,21 +135,43 @@ function startApp(state: WorkoutSnapshot){
       ${titleBlock(session.title,date(session.start)+' · <span id="elapsed"></span>')}
       <div class="completion"><div id="progress-ring" class="progress-ring" aria-hidden="true"><strong id="progress-count"></strong></div>
         <span id="progress-title">Completed sets</span><progress class="sr-only" id="set-progress" aria-labelledby="progress-title"></progress></div>
+      <div class="session-actions">
+        ${button('finish','Finish workout','solid')}${button('save-template','Save as template')}
+        ${button('rename','Rename workout','quiet')}${button('cancel','Cancel workout','quiet')}
+      </div>
     </section>
     <div class="layout">
       <div class="rest-slot"><section class="card rest">
         <div><h2>Rest timer</h2><div id="timer" class="time" role="timer"></div></div>${button('timer','Start timer')}
+        <form id="rest-adjustments" class="rest-adjustments">
+          <label id="rest-seconds-label" for="rest-seconds">Duration (seconds)</label>
+          <div class="rest-stepper">
+            <button type="button" class="outline" data-act="rest-minus" aria-label="Subtract 15 seconds">−15s</button>
+            <input id="rest-seconds" name="seconds" type="number" min="1" max="86400" step="1" required inputmode="numeric" aria-labelledby="rest-seconds-label">
+            <button type="button" class="outline" data-act="rest-plus" aria-label="Add 15 seconds">+15s</button>
+          </div>
+        </form>
       </section><span class="sr-only" id="rest-status" role="status"></span></div>
       <section class="exercise-list"><div class="heading"><h2>Exercises</h2>${button('exercise','+ Add exercise')}</div>
+        ${session.ex.length?'<div class="exercise-toolbar">'+button('expand-all','Expand all','quiet')+button('collapse-all','Collapse all','quiet')+'</div>':''}
         ${session.ex.map(card).join('')||'<p class="muted">Add an exercise to log your sets.</p>'}
-      </section>
-      <section class="card summary">
-        <h2>Session summary</h2><div class="stat">Exercises <strong>${session.ex.length}</strong></div>
-        <div class="stat">Training volume <strong id="volume"></strong></div>
-        ${button('finish','Finish workout','solid')}${button('save-template','Save as template')}
-        <div class="actions">${button('rename','Rename workout','quiet')}${button('cancel','Cancel workout','quiet')}</div>
+        <div class="mobile-workout-actions">${button('exercise','+ Add exercise','solid')}</div>
       </section>
     </div>`
+    const restForm=requireElement('#rest-adjustments',HTMLFormElement)
+    const restInput=requireElement('#rest-seconds',HTMLInputElement,restForm)
+    const applyRest=()=>{
+      if(restForm.reportValidity())setRestSeconds(restInput.valueAsNumber)
+    }
+    restForm.onsubmit=event=>{event.preventDefault();applyRest();restInput.blur()}
+    restInput.onchange=applyRest
+    session.ex.forEach((entry,index)=>{
+      if(!entry.collapsed && !revealedExercises.has(entry)){
+        const panel=$('[data-ex="'+index+'"]')
+        collapsibleMotion.reveal(requireElement('#exercise-sets-'+index,HTMLElement,panel),requireElement('[data-act="toggle-exercise"]',HTMLButtonElement,panel))
+      }
+      revealedExercises.add(entry)
+    })
     updateProgress()
     tick(false)
   }
@@ -130,9 +197,9 @@ function startApp(state: WorkoutSnapshot){
     progress.setAttribute('aria-valuetext',done.length+' of '+sets.length+' sets')
     $('#progress-count').textContent=done.length+'/'+sets.length
     $('#progress-ring').style.setProperty('--completion',(done.length/progress.max*100)+'%')
-    $('#volume').textContent=done.reduce((sum,set)=>sum+Number(set.kg)*Number(set.reps),0).toLocaleString()+' kg'
   }
   const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
+  const collapsibleMotion=createCollapsibleMotion(reduceMotion)
   const mobileLayout=window.matchMedia('(max-width: 800px)')
   let restMotion: Animation | undefined
 
@@ -180,6 +247,9 @@ function startApp(state: WorkoutSnapshot){
       }
     }
     $('#timer').textContent=clock(remaining||(session.rest?0:state.timerSettings.seconds))
+    const restInput=requireElement('#rest-seconds',HTMLInputElement)
+    if(document.activeElement!==restInput)restInput.value=String(running?remaining:state.timerSettings.seconds)
+    $('#rest-seconds-label').textContent=running?'Remaining (seconds)':'Duration (seconds)'
     const timerButton=$('[data-act="timer"]'), label=running?'Skip rest':'Start timer'
     if(timerButton.textContent!==label)timerButton.textContent=label
     if(from)moveRestPanel(rest,from,running)
@@ -192,12 +262,15 @@ function startApp(state: WorkoutSnapshot){
     modal.showModal()
   }
   function commit(){save();draw()}
-  function redrawExercise(index: number,exercise: Exercise,focusSet: number){
+  function redrawExercise(index: number,exercise: Exercise,focusSet: number,focusAction='edit-set'){
+    collapsibleMotion.finishAll()
     save()
     $('[data-ex="'+index+'"]').outerHTML=card(exercise,index)
     updateProgress()
     const panel=$('[data-ex="'+index+'"]')
-    const target=panel.querySelector<HTMLButtonElement>('[data-set="'+focusSet+'"] [data-act="edit-set"]') ??
+    const row=panel.querySelector('[data-set="'+focusSet+'"]')
+    const target=row?.querySelector<HTMLButtonElement>('[data-act="'+focusAction+'"]:not(:disabled)') ??
+      row?.querySelector<HTMLButtonElement>('.reorder-button:not(:disabled), [data-act="edit-set"]') ??
       requireElement('[data-act="set"]',HTMLButtonElement,panel)
     target.focus({preventScroll:true})
   }
@@ -230,6 +303,21 @@ function startApp(state: WorkoutSnapshot){
       if(record)promptTemplate(record)
       return
     }
+    if(action==='delete-template'){
+      const routine=state.templates[closestIndex(control,'template')]
+      if(!routine)return
+      dialog('<h2>Delete template?</h2><p>Delete “'+esc(routine.title)+'” from your saved templates?</p><div class="actions"><button type="button" class="outline" id="keep-template">Cancel</button><button type="button" class="solid" id="delete-template">Delete template</button></div>')
+      $('#keep-template').onclick=()=>modal.close()
+      $('#keep-template').focus()
+      $('#delete-template').onclick=()=>{
+        const index=state.templates.indexOf(routine)
+        if(index!==-1)state.templates.splice(index,1)
+        modal.close()
+        page='templates'
+        commit()
+      }
+      return
+    }
     if(action==='use-template'){
       const routine=state.templates[closestIndex(control,'template')]
       if(!routine)return
@@ -253,8 +341,43 @@ function startApp(state: WorkoutSnapshot){
     if(action==='resume')page='workout'
     if(!session){commit();return}
 
+    if(action==='expand-all' || action==='collapse-all'){
+      session.ex.forEach((entry,index)=>setExerciseCollapsed(entry,index,action==='collapse-all'))
+      save()
+      return
+    }
+    if(action==='rest-minus' || action==='rest-plus'){
+      const remaining=Math.max(0,Math.ceil((session.rest-Date.now())/1000))
+      const seconds=remaining||state.timerSettings.seconds
+      setRestSeconds(Math.min(86400,Math.max(remaining?0:1,seconds+(action==='rest-plus'?15:-15))))
+      return
+    }
+
     const exerciseIndex=closestIndex(control,'ex')
     const entry=session.ex[exerciseIndex]
+    if(action==='toggle-exercise' && entry){
+      setExerciseCollapsed(entry,exerciseIndex,!entry.collapsed)
+      save()
+      return
+    }
+    if((action==='exercise-up' || action==='exercise-down') && entry){
+      const direction=action==='exercise-up'?-1:1
+      if(!moveItem(session.ex,exerciseIndex,direction))return
+      commit()
+      const panel=$('[data-ex="'+(exerciseIndex+direction)+'"]')
+      const target=panel.querySelector<HTMLButtonElement>('[data-act="'+action+'"]:not(:disabled)') ??
+        requireElement('.reorder-button:not(:disabled)',HTMLButtonElement,panel)
+      target.focus({preventScroll:true})
+      panel.scrollIntoView({block:'nearest'})
+      return
+    }
+    if((action==='set-up' || action==='set-down') && entry){
+      const index=closestIndex(control,'set'), direction=action==='set-up'?-1:1
+      if(!moveItem(entry.sets,index,direction))return
+      redrawExercise(exerciseIndex,entry,index+direction,action)
+      $('[data-ex="'+exerciseIndex+'"] [data-set="'+(index+direction)+'"]').scrollIntoView({block:'nearest'})
+      return
+    }
     if(action==='edit-set' && entry){
       const index=closestIndex(control,'set'), set=entry.sets[index]
       if(!set)return
@@ -274,7 +397,10 @@ function startApp(state: WorkoutSnapshot){
       return
     }
     if(action==='set' && entry){
-      entry.sets.push(nextSet(entry.name,entry.sets.length))
+      const previous=entry.sets.at(-1)
+      entry.sets.push(previous && previous.kg!=='' && previous.reps!==''
+        ? {kg:previous.kg,reps:previous.reps,done:false}
+        : nextSet(entry.name,entry.sets.length))
       redrawExercise(exerciseIndex,entry,-1)
       return
     }
@@ -357,10 +483,11 @@ function startApp(state: WorkoutSnapshot){
             state.logs.unshift({...session,end:Date.now(),ex:completed.filter(entry=>entry.sets.length)})
           }
           state.session=null
-          page='history'
+          page='workout'
         }
         modal.close()
         commit()
+        if(action!=='remove')window.scrollTo(0,0)
       }
       return
     }
@@ -393,7 +520,7 @@ function startApp(state: WorkoutSnapshot){
       (state.templates.length?state.templates.map((routine,index)=>
         '<article class="card" data-template="'+index+'"><h2>'+esc(routine.title)+'</h2><ul>'+
         routine.ex.map(ex=>'<li>'+esc(ex.name)+' · '+ex.sets.length+' sets</li>').join('')+
-        '</ul>'+button('use-template','Start workout','solid')+'</article>'
+        '</ul><div class="actions">'+button('use-template','Start workout','solid')+button('delete-template','Delete template')+'</div></article>'
       ).join(''):'<div class="card"><h2>No templates yet</h2><p>Choose “Save as template” in your active workout or open a finished workout in History.</p></div>')+'</section>'
   }
   function drawSettings(){

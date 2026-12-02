@@ -1,4 +1,5 @@
 import { isSyncSnapshot, type SyncRevision, type SyncSnapshot } from "../../src/shared/workouts.js";
+import { getAccount, sameOrigin } from "../../server/auth.js";
 
 interface Env {
   DB?: D1Database;
@@ -48,14 +49,21 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     });
   }
 
-  const key = request.headers.get("Authorization")?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1];
-  if (!key) return reply(401, { error: "A valid sync key is required." });
   if (!env.DB) return reply(503, { error: "Workout storage is unavailable." });
 
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key.toLowerCase()));
-  const keyHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-
   try {
+    // Keep existing sync keys working while account sessions use a private server-side key.
+    const legacyKey = request.headers.get("Authorization")?.match(/^Bearer ([a-f0-9]{64})$/i)?.[1];
+    const account = legacyKey ? null : await getAccount(request, env.DB);
+    const key = legacyKey ?? account?.workout_key;
+    if (!key) return reply(401, { error: "Please sign in." });
+    // An older tab must never upload one account's local data into a newer session.
+    if (account && request.headers.get("X-Repstack-Account") !== account.id) {
+      return reply(401, { error: "Your account changed. Reload to sign in again." });
+    }
+    if (account && request.method === "PUT" && !sameOrigin(request)) return reply(403, { error: "Invalid request origin." });
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key.toLowerCase()));
+    const keyHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
     if (request.method === "GET") {
       const row = await env.DB.prepare(
         "SELECT revision, snapshot FROM workout_sync WHERE key_hash = ?"

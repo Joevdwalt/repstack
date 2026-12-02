@@ -1,0 +1,6 @@
+.mobile-workout-actions { display: none; }
+
+@media (max-width: 800px) {
+  .mobile-workout-actions { display: block; margin-top: 16px; }
+  .mobile-workout-actions > button { width: 100%; min-height: 48px; }
+}

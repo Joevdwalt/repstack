@@ -1,0 +1,10 @@
+.rest { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.rest-adjustments { grid-column: 1 / -1; display: grid; gap: 6px; }
+.rest-adjustments > label { font-size: .8rem; color: var(--muted); }
+.rest-stepper { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+.rest-stepper input { text-align: center; font-variant-numeric: tabular-nums; }
+.rest-stepper button { padding-inline: 10px; }
+@media (max-width: 800px) {
+  html:has(.rest.is-running) { scroll-padding-bottom: calc(200px + var(--dock-height) + var(--keyboard-inset, 0px)); }
+  main:has(.rest.is-running) { padding-bottom: calc(200px + var(--dock-height) + var(--keyboard-inset, 0px)); }
+}

@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 project_name=${CLOUDFLARE_PAGES_PROJECT:-setbook-gym}
 branch=${CLOUDFLARE_PAGES_BRANCH:-${CLOUDFLARE_PAGES_PRODUCTION_BRANCH:-main}}
 
-for asset in index.html app.js style.css favicon.png gym-header.webp cloud-sync/cloud-sync.js cloud-sync/cloud-sync.css; do
+for asset in index.html app.js style.css favicon.png gym-header.webp cloud-sync/cloud-sync.js cloud-sync/cloud-sync.css auth/auth.js auth/auth.css workout/reorder.js workout/collapsible.js workout/reorder.css workout/mobile-controls.css workout/exercise.css rest-timer/rest-timer.css background/topography.js background/background.css background/animate-ui-LICENSE.txt; do
   if [[ ! -s "dist/$asset" ]]; then
     printf 'Missing or empty asset: dist/%s\n' "$asset" >&2
     exit 1

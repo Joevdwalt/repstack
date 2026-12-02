@@ -1,0 +1,36 @@
+.exercise-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 0;
+  text-align: left;
+  font: inherit;
+}
+@media (hover: hover) and (pointer: fine) {
+  .exercise-toggle:hover { color: var(--accent); }
+}
+.exercise-toggle svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: rotate(180deg);
+  transition: transform .35s cubic-bezier(.215, .61, .355, 1);
+}
+.exercise-toggle[aria-expanded="false"] svg { transform: rotate(0deg); }
+.exercise-overview { font-size: .875rem; }
+.exercise-toolbar { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 12px; }
+.collapsible-motion {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .exercise-toggle svg { transition: none; }
+}

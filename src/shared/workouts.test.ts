@@ -108,3 +108,18 @@ test("legacy workout storage is persisted with normalized defaults", () => {
   assert.deepEqual(loaded, normalizeSavedWorkout(legacyWorkout));
   assert.equal(storage.get(WORKOUT_STORAGE_KEY), JSON.stringify(loaded));
 });
+
+test("account storage never loads another account or the legacy device copy", () => {
+  const firstKey = "setbook.workouts.account.first";
+  const secondKey = "setbook.workouts.account.second";
+  const original = JSON.stringify(legacyWorkout);
+  const values = new Map([[WORKOUT_STORAGE_KEY, original], [firstKey, original]]);
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+  };
+  assert.equal(loadWorkout(storage, firstKey)?.logs.length, 1);
+  assert.equal(loadWorkout(storage, secondKey)?.logs.length, 0);
+  assert.equal(values.get(WORKOUT_STORAGE_KEY), original);
+  assert.equal(loadWorkout(storage, firstKey)?.logs.length, 1);
+});

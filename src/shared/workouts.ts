@@ -9,6 +9,7 @@ export interface WorkoutSet {
 export interface Exercise {
   name: string;
   sets: WorkoutSet[];
+  collapsed?: boolean;
 }
 
 export interface Routine {
@@ -72,6 +73,7 @@ function isWorkoutSet(value: unknown): value is WorkoutSet {
 
 function isExercise(value: unknown): value is Exercise {
   return isRecord(value) && typeof value.name === "string" &&
+    (value.collapsed === undefined || typeof value.collapsed === "boolean") &&
     Array.isArray(value.sets) && value.sets.every(isWorkoutSet);
 }
 
