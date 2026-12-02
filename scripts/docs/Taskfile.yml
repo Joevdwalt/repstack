@@ -1,0 +1,7 @@
+version: '3'
+
+tasks:
+  lint:
+    desc: Check the README documentation index
+    cmds:
+      - node scripts/docs/lint.mjs

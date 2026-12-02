@@ -1,5 +1,10 @@
 version: '3'
 
+includes:
+  docs:
+    taskfile: scripts/docs/Taskfile.yml
+    dir: .
+
 tasks:
   default:
     cmds:
@@ -32,14 +37,14 @@ tasks:
   server:provision:
     desc: Create the Cloudflare Pages project for Repstack
     cmds:
-      - bash script/server/create-project.sh
+      - bash scripts/server/create-project.sh
 
   server:db:provision:
     desc: Create or reuse the D1 database and configure the Pages binding
     cmds:
-      - bash script/server/create-database.sh
+      - bash scripts/server/create-database.sh
 
   server:deploy:
     desc: Upload Repstack to Cloudflare Pages
     cmds:
-      - bash script/server/deploy.sh
+      - bash scripts/server/deploy.sh
