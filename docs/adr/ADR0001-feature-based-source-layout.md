@@ -2,7 +2,7 @@
 
 | Date | Author | Status |
 | --- | --- | --- |
-| 2026-12-02 | Joe J van der Walt | Proposed |
+| 2026-12-02 | Joe J van der Walt | Accepted |
 
 ## Context
 
@@ -10,18 +10,18 @@ Repstack currently keeps its browser code in a flat `src/` directory. As feature
 
 ## Decision
 
-Give each browser feature a directory directly under `src/` and name it after the capability it provides. Keep its JavaScript, feature-specific styles, and tests in that directory. Place tests beside the files they exercise.
+Give each browser feature a directory directly under `src/` and name it after the capability it provides. Keep its source code, feature-specific styles, and tests in that directory. Place tests beside the files they exercise.
 
 For example, the workout feature could have this layout.
 
 ```text
 src/
 ├── index.html
-├── app.js
+├── app.ts
 └── workout/
-    ├── workout.js
+    ├── workout.ts
     ├── workout.css
-    └── workout.test.js
+    └── workout.test.ts
 ```
 
 Keep the HTML entry point and app-wide startup code at the root of `src/`. Put reusable code in `src/shared/` once multiple features need it.
