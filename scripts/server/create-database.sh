@@ -17,7 +17,7 @@ if [[ -f wrangler.json ]]; then
 fi
 
 database_id() {
-  npx --yes wrangler@4 d1 list --json | node -e '
+  ./node_modules/.bin/wrangler d1 list --json | node -e '
     const databases = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     const database = databases.find(entry => entry.name === process.argv[1]);
     if (database) process.stdout.write(database.uuid);
@@ -26,7 +26,7 @@ database_id() {
 
 id=$(database_id)
 if [[ -z "$id" ]]; then
-  npx --yes wrangler@4 d1 create "$database_name" --update-config=false
+  ./node_modules/.bin/wrangler d1 create "$database_name" --update-config=false
   id=$(database_id)
 fi
 

@@ -1,39 +1,24 @@
+import { isSyncSnapshot, type SyncRevision, type SyncSnapshot } from "../../src/shared/workouts.js";
+
+interface Env {
+  DB?: D1Database;
+}
+
+interface WorkoutRow {
+  revision: number;
+  snapshot: string;
+}
+
 const MAX_BYTES = 1024 * 1024;
 
-function reply(status, body) {
+function reply(status: number, body: SyncRevision | SyncSnapshot | { error: string }) {
   return Response.json(body, {
     status,
     headers: { "Cache-Control": "no-store" },
   });
 }
 
-function isNumberInput(value) {
-  return typeof value === "string" || Number.isFinite(value);
-}
-
-function isRoutine(value) {
-  return typeof value?.title === "string" && Array.isArray(value.ex) &&
-    value.ex.every(exercise => typeof exercise?.name === "string" &&
-      Array.isArray(exercise.sets) &&
-      exercise.sets.every(set => set && isNumberInput(set.kg) &&
-        isNumberInput(set.reps) && typeof set.done === "boolean"));
-}
-
-function isSession(value) {
-  return isRoutine(value) && Number.isFinite(value.start) && Number.isFinite(value.rest);
-}
-
-function isSnapshot(state) {
-  const timer = state?.timerSettings;
-  return Array.isArray(state?.logs) &&
-    state.logs.every(log => isSession(log) && Number.isFinite(log.end)) &&
-    (state.session === null || isSession(state.session)) &&
-    Array.isArray(state.templates) && state.templates.every(isRoutine) &&
-    Number.isSafeInteger(timer?.seconds) && timer.seconds > 0 &&
-    typeof timer.enabled === "boolean" && ["set", "exercise"].includes(timer.trigger);
-}
-
-async function readBody(request) {
+async function readBody(request: Request): Promise<{ status: 400 | 413 } | { data: unknown }> {
   const reader = request.body?.getReader();
   if (!reader) return { status: 400 };
   const bytes = new Uint8Array(MAX_BYTES);
@@ -55,7 +40,7 @@ async function readBody(request) {
   }
 }
 
-export async function onRequest({ request, env }) {
+export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
   if (!["GET", "PUT"].includes(request.method)) {
     return new Response(null, {
       status: 405,
@@ -74,19 +59,22 @@ export async function onRequest({ request, env }) {
     if (request.method === "GET") {
       const row = await env.DB.prepare(
         "SELECT revision, snapshot FROM workout_sync WHERE key_hash = ?"
-      ).bind(keyHash).first();
-      return row
-        ? reply(200, { revision: row.revision, state: JSON.parse(row.snapshot) })
-        : reply(404, { error: "No workouts found for this sync key." });
+      ).bind(keyHash).first<WorkoutRow>();
+      if (!row) return reply(404, { error: "No workouts found for this sync key." });
+      const snapshot = { revision: row.revision, state: JSON.parse(row.snapshot) as unknown };
+      if (!isSyncSnapshot(snapshot)) return reply(503, { error: "Workout storage is unavailable." });
+      return reply(200, snapshot);
     }
 
-    const { status, data } = await readBody(request);
-    if (status) return reply(status, { error: status === 413 ? "Workout data is too large." : "Invalid JSON." });
-    const { revision, state } = data ?? {};
-    if (!Number.isSafeInteger(revision) || revision < 0 || !isSnapshot(state)) {
+    const body = await readBody(request);
+    if ("status" in body) {
+      return reply(body.status, { error: body.status === 413 ? "Workout data is too large." : "Invalid JSON." });
+    }
+    if (!isSyncSnapshot(body.data, 0)) {
       return reply(400, { error: "Invalid workout data." });
     }
 
+    const { revision, state } = body.data;
     const snapshot = JSON.stringify(state);
     const result = revision === 0
       ? await env.DB.prepare(
@@ -102,4 +90,4 @@ export async function onRequest({ request, env }) {
   } catch {
     return reply(503, { error: "Workout storage is unavailable." });
   }
-}
+};

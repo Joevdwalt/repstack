@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 project_name=${CLOUDFLARE_PAGES_PROJECT:-setbook-gym}
 branch=${CLOUDFLARE_PAGES_BRANCH:-${CLOUDFLARE_PAGES_PRODUCTION_BRANCH:-main}}
 
-for asset in index.html app.js cloud-sync.js style.css; do
+for asset in index.html app.js style.css favicon.png gym-header.webp cloud-sync/cloud-sync.js cloud-sync/cloud-sync.css; do
   if [[ ! -s "dist/$asset" ]]; then
     printf 'Missing or empty asset: dist/%s\n' "$asset" >&2
     exit 1
@@ -27,9 +27,9 @@ node -e '
 ' "$project_name"
 
 if [[ "$branch" == "${CLOUDFLARE_PAGES_PRODUCTION_BRANCH:-main}" ]]; then
-  npx --yes wrangler@4 d1 migrations apply DB --remote --force
+  ./node_modules/.bin/wrangler d1 migrations apply DB --remote --force
 fi
 
-exec npx --yes wrangler@4 pages deploy dist \
+exec ./node_modules/.bin/wrangler pages deploy dist \
   --project-name "$project_name" \
   --branch "$branch"

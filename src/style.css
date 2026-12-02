@@ -240,9 +240,6 @@ input:disabled, select:disabled { opacity: .72; }
 .prefs .switch { display: flex; align-items: center; gap: 10px; }
 .switch input { width: 20px; min-height: auto; height: 20px; accent-color: var(--accent); }
 .prefs [role="status"] { margin-top: 8px; font-size: .9rem; }
-.prefs p + button, #cloud-conflict { margin-top: 14px; }
-.cloud-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#cloud-conflict .cloud-actions { margin-top: 8px; }
 dialog {
   width: min(440px, calc(100% - 24px));
   max-height: calc(100dvh - 24px);

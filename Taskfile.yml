@@ -10,29 +10,40 @@ tasks:
     cmds:
       - task --list
 
+  build:
+    desc: Type-check Pages Functions and build the browser app
+    cmds:
+      - npm run build
+
+  test:
+    desc: Type-check and run the tests
+    cmds:
+      - npm test
+
   dev:
     desc: Run Repstack locally with a local D1 database
-    deps: ['dev:db:migrate']
     vars:
       DB_ID:
         sh: node -p 'require("./wrangler.local.json").d1_databases[0].database_id'
     cmds:
+      - task: build
+      - task: dev:db:migrate
       - >-
-        npx --yes wrangler@4 pages dev dist
-        --d1 "DB={{.DB_ID}}" --persist-to .wrangler/local
+        ./node_modules/.bin/wrangler pages dev dist
+        --d1 "DB={{.DB_ID}}" --persist-to "${SETBOOK_DEV_STATE:-.wrangler/local}"
         --ip 127.0.0.1 --port "${SETBOOK_DEV_PORT:-8788}"
 
   dev:db:migrate:
     desc: Apply pending migrations to the local D1 database
     cmds:
       - >-
-        npx --yes wrangler@4 d1 migrations apply DB
-        --config wrangler.local.json --local --force --persist-to .wrangler/local
+        ./node_modules/.bin/wrangler d1 migrations apply DB
+        --config wrangler.local.json --local --force --persist-to "${SETBOOK_DEV_STATE:-.wrangler/local}"
 
   server:login:
     desc: Sign in to Cloudflare with Wrangler
     cmds:
-      - npx --yes wrangler@4 login
+      - ./node_modules/.bin/wrangler login
 
   server:provision:
     desc: Create the Cloudflare Pages project for Repstack
@@ -47,4 +58,5 @@ tasks:
   server:deploy:
     desc: Upload Repstack to Cloudflare Pages
     cmds:
+      - task: build
       - bash scripts/server/deploy.sh

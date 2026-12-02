@@ -1,14 +1,42 @@
-function createCloudSync(getState, restoreState) {
+import { requireElement } from "../shared/elements.js";
+import {
+  DEFAULT_TIMER_SETTINGS, isSyncKey, isSyncRevision, isSyncSnapshot,
+  type SyncRevision, type SyncSnapshot, type WorkoutSnapshot,
+} from "../shared/workouts.js";
+
+interface SyncAccount extends SyncRevision {
+  key: string;
+  pending: boolean;
+}
+
+function isSyncAccount(value: unknown): value is SyncAccount {
+  return isSyncRevision(value, 0) &&
+    "key" in value && isSyncKey(value.key) &&
+    "pending" in value && typeof value.pending === "boolean";
+}
+
+async function readRemote(response: Response): Promise<SyncSnapshot> {
+  const remote: unknown = await response.json().catch(() => null);
+  if (!isSyncSnapshot(remote)) throw new Error("Cloud sync returned invalid workout data.");
+  return remote;
+}
+
+export function createCloudSync(
+  getState: () => WorkoutSnapshot,
+  restoreState: (snapshot: WorkoutSnapshot) => void,
+) {
   const storageKey = "setbook.cloud-sync.v1";
-  let account;
+  let account: SyncAccount | null = null;
   try {
-    account = JSON.parse(localStorage.getItem(storageKey));
+    const saved = localStorage.getItem(storageKey);
+    const value: unknown = saved === null ? null : JSON.parse(saved);
+    if (isSyncAccount(value)) account = value;
   } catch {
-    account = null;
+    // An unreadable account is disconnected.
   }
   let running = false;
-  let timer;
-  let conflict;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let conflict: SyncSnapshot | null = null;
   let status = account ? "Waiting to sync" : "Sync is off";
 
   function remember() {
@@ -19,11 +47,11 @@ function createCloudSync(getState, restoreState) {
   function refreshControls() {
     const section = document.querySelector("#cloud-sync");
     if (!section) return;
-    section.querySelector("[role=status]").textContent = status;
-    section.querySelector("#cloud-link").hidden = Boolean(account);
-    section.querySelector("#cloud-controls").hidden = !account;
-    section.querySelector("#cloud-conflict").hidden = !conflict;
-    section.querySelector("#cloud-key").value = account?.key ?? "";
+    requireElement("[role=status]", HTMLElement, section).textContent = status;
+    requireElement("#cloud-link", HTMLElement, section).hidden = Boolean(account);
+    requireElement("#cloud-controls", HTMLElement, section).hidden = !account;
+    requireElement("#cloud-conflict", HTMLElement, section).hidden = !conflict;
+    requireElement("#cloud-key", HTMLInputElement, section).value = account?.key ?? "";
     section.querySelectorAll("button").forEach(button => { button.disabled = running; });
   }
 
@@ -43,19 +71,23 @@ function createCloudSync(getState, restoreState) {
     refreshControls();
   }
 
-  async function request(key, method = "GET", payload) {
-    const headers = { Authorization: "Bearer " + key };
-    if (payload) headers["Content-Type"] = "application/json";
-    return fetch("/api/workouts", { method, headers, body: payload, cache: "no-store", redirect: "error" });
+  async function request(key: string, method = "GET", payload?: SyncSnapshot) {
+    const headers = new Headers({ Authorization: "Bearer " + key });
+    if (payload) headers.set("Content-Type", "application/json");
+    return fetch("/api/workouts", { method, headers, body: payload && JSON.stringify(payload), cache: "no-store", redirect: "error" });
   }
 
-  async function upload(snapshot) {
-    const response = await request(account.key, "PUT",
-      JSON.stringify({ revision: account.revision, state: snapshot }));
+  async function upload(account: SyncAccount, snapshot: WorkoutSnapshot) {
+    const { key, revision } = account;
+    const response = await request(key, "PUT", { revision, state: snapshot });
     if (response.status === 409) return false;
     if (response.status === 413) throw new Error("Workout data is too large to sync. Your changes are still on this device.");
     if (!response.ok) throw new Error("Cloud sync is unavailable. Your changes are still on this device.");
-    account.revision = (await response.json()).revision;
+    const saved: unknown = await response.json().catch(() => null);
+    if (!isSyncRevision(saved) || saved.revision !== revision + 1) {
+      throw new Error("Cloud sync returned an invalid revision.");
+    }
+    account.revision = saved.revision;
     account.pending = JSON.stringify(snapshot) !== JSON.stringify(getState());
     remember();
     status = account.pending ? "Waiting to sync recent edits" : "Synced to cloud";
@@ -74,11 +106,11 @@ function createCloudSync(getState, restoreState) {
       for (let attempt = 0; attempt < 2; attempt++) {
         const response = await request(account.key);
         if (response.status === 404 && account.revision === 0 && account.pending) {
-          if (await upload(getState())) return;
+          if (await upload(account, getState())) return;
           continue;
         }
         if (!response.ok) throw new Error("Cloud sync is unavailable. Your changes are still on this device.");
-        const remote = await response.json();
+        const remote = await readRemote(response);
         const local = getState();
         const same = JSON.stringify(remote.state) === JSON.stringify(local);
         if (account.pending && !same && remote.revision !== account.revision) {
@@ -87,7 +119,7 @@ function createCloudSync(getState, restoreState) {
           return;
         }
         if (account.pending && !same) {
-          if (await upload(local)) return;
+          if (await upload(account, local)) return;
           continue;
         }
         if (!same && remote.revision !== account.revision) restoreState(remote.state);
@@ -99,15 +131,15 @@ function createCloudSync(getState, restoreState) {
       }
       status = "Cloud copy changed during sync. Please try again.";
     } catch (error) {
-      status = error instanceof TypeError ? "Could not connect. Your changes are still on this device." : error.message;
+      status = error instanceof TypeError ? "Could not connect. Your changes are still on this device." : error instanceof Error ? error.message : "Cloud sync is unavailable.";
     } finally {
       running = false;
       refreshControls();
     }
   }
 
-  async function connect(key) {
-    if (running || account) return;
+  async function connect(key: string) {
+    if (running || account || !isSyncKey(key)) return;
     const before = JSON.stringify(getState());
     running = true;
     status = "Looking up your sync key…";
@@ -116,12 +148,13 @@ function createCloudSync(getState, restoreState) {
       const response = await request(key);
       if (response.status === 404) throw new Error("No workout log found for that sync key.");
       if (!response.ok) throw new Error("Could not connect. Try again when cloud sync is available.");
-      const remote = await response.json();
+      const remote = await readRemote(response);
       const local = getState();
       const same = JSON.stringify(local) === JSON.stringify(remote.state);
       const prefs = local.timerSettings;
+      const defaults = DEFAULT_TIMER_SETTINGS;
       const hasLocalData = local.logs.length || local.session || local.templates.length ||
-        prefs.seconds !== 120 || !prefs.enabled || prefs.trigger !== "exercise";
+        prefs.seconds !== defaults.seconds || prefs.enabled !== defaults.enabled || prefs.trigger !== defaults.trigger;
       if (!same && (hasLocalData || before !== JSON.stringify(local))) {
         // With revision zero, a reload also detects this unresolved conflict.
         account = { key, revision: 0, pending: true };
@@ -134,7 +167,7 @@ function createCloudSync(getState, restoreState) {
       }
       remember();
     } catch (error) {
-      status = error instanceof TypeError ? "Could not connect to cloud sync." : error.message;
+      status = error instanceof TypeError ? "Could not connect to cloud sync." : error instanceof Error ? error.message : "Cloud sync is unavailable.";
     } finally {
       running = false;
       refreshControls();
@@ -142,7 +175,7 @@ function createCloudSync(getState, restoreState) {
   }
 
   function render() {
-    const section = document.querySelector("#cloud-sync");
+    const section = requireElement("#cloud-sync", HTMLElement);
     section.innerHTML = `<h2>Cloud sync</h2>
       <p role="status"></p>
       <div id="cloud-link">
@@ -171,25 +204,28 @@ function createCloudSync(getState, restoreState) {
           <button type="button" class="outline" id="cloud-use-local">Use this device’s copy</button>
         </div>
       </div>`;
-    section.querySelector("#cloud-start").onclick = () => {
+    requireElement("#cloud-start", HTMLButtonElement, section).onclick = () => {
       const key = Array.from(crypto.getRandomValues(new Uint8Array(32)),
         byte => byte.toString(16).padStart(2, "0")).join("");
       account = { key, revision: 0, pending: true };
       remember();
       sync();
     };
-    section.querySelector("#cloud-connect").onsubmit = event => {
+    const connectForm = requireElement("#cloud-connect", HTMLFormElement, section);
+    connectForm.onsubmit = event => {
       event.preventDefault();
-      connect(event.currentTarget.elements.key.value.trim().toLowerCase());
+      const key = requireElement('input[name="key"]', HTMLInputElement, connectForm);
+      void connect(key.value.trim().toLowerCase());
     };
-    section.querySelector("#cloud-show").onclick = event => {
-      const field = section.querySelector("#cloud-key");
+    const showKey = requireElement("#cloud-show", HTMLButtonElement, section);
+    showKey.onclick = () => {
+      const field = requireElement("#cloud-key", HTMLInputElement, section);
       field.type = field.type === "password" ? "text" : "password";
-      event.currentTarget.textContent = field.type === "password" ? "Show key" : "Hide key";
+      showKey.textContent = field.type === "password" ? "Show key" : "Hide key";
       if (field.type === "text") { field.focus(); field.select(); }
     };
-    section.querySelector("#cloud-now").onclick = sync;
-    section.querySelector("#cloud-disconnect").onclick = () => {
+    requireElement("#cloud-now", HTMLButtonElement, section).onclick = sync;
+    requireElement("#cloud-disconnect", HTMLButtonElement, section).onclick = () => {
       if (!window.confirm("Disconnect this device? Keep a copy of your sync key to reconnect later.")) return;
       clearTimeout(timer);
       account = null;
@@ -198,8 +234,8 @@ function createCloudSync(getState, restoreState) {
       status = "Sync is off";
       refreshControls();
     };
-    section.querySelector("#cloud-use-remote").onclick = () => {
-      if (!window.confirm("Replace the workout data on this device with the cloud copy?")) return;
+    requireElement("#cloud-use-remote", HTMLButtonElement, section).onclick = () => {
+      if (!account || !conflict || !window.confirm("Replace the workout data on this device with the cloud copy?")) return;
       account.revision = conflict.revision;
       account.pending = false;
       const remote = conflict.state;
@@ -209,8 +245,8 @@ function createCloudSync(getState, restoreState) {
       remember();
       refreshControls();
     };
-    section.querySelector("#cloud-use-local").onclick = () => {
-      if (!window.confirm("Replace the cloud copy with the workout data on this device?")) return;
+    requireElement("#cloud-use-local", HTMLButtonElement, section).onclick = () => {
+      if (!account || !conflict || !window.confirm("Replace the cloud copy with the workout data on this device?")) return;
       account.revision = conflict.revision;
       conflict = null;
       remember();

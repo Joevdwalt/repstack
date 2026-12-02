@@ -16,3 +16,20 @@ Project documentation lives in `docs/`.
 When adding a document under `docs/`, link to it here by title and include a short description. Update the index when a document moves or is removed.
 
 Run `task docs:lint` from the repository root to check the index against the files in `docs/`.
+
+## Local development
+
+Install Node.js 22.13 or newer and Task. Run these commands from the repository root.
+
+```sh
+npm ci
+task build
+task test
+task dev
+```
+
+`task build` checks the Pages Function and regenerates the static site in `dist/`.
+`task test` type-checks and runs the colocated tests.
+`task dev` builds the site, applies migrations to local D1, and serves Repstack at
+`http://127.0.0.1:8788`. To use a separate local database, set `SETBOOK_DEV_STATE`
+to a different persistence directory.

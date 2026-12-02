@@ -1,2 +1,24 @@
+# Build and development tooling
+/dist/
+/node_modules/
+/.task/
+*.tsbuildinfo
+npm-debug.log*
+
+# Wrangler state and generated deployment configuration
 /.wrangler/
 /wrangler.json
+
+# Local environment variables
+.env
+.env.*
+!.env.example
+!.env.*.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+!.dev.vars.*.example
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
