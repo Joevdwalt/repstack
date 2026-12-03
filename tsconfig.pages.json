@@ -4,12 +4,23 @@
     "target": "ES2022",
     "module": "ES2022",
     "moduleResolution": "bundler",
-    "lib": ["ES2022"],
-    "types": ["@cloudflare/workers-types", "node"],
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "@cloudflare/workers-types",
+      "node"
+    ],
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "noEmit": true
   },
-  "include": ["functions/**/*.ts"],
-  "exclude": ["functions/**/*.test.ts"]
+  "include": [
+    "functions/**/*.ts",
+    "server/**/*.ts"
+  ],
+  "exclude": [
+    "functions/**/*.test.ts",
+    "server/**/*.test.ts"
+  ]
 }

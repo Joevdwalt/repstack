@@ -1,6 +1,9 @@
 version: '3'
 
 includes:
+  test:
+    taskfile: scripts/test/Taskfile.yml
+    dir: .
   code:
     taskfile: scripts/code/Taskfile.yml
     dir: .
@@ -16,12 +19,13 @@ tasks:
   build:
     desc: Type-check Pages Functions and build the browser app
     cmds:
-      - npm run build
+      - ./node_modules/.bin/tsc -p tsconfig.pages.json
+      - node scripts/build/browser.mjs
 
   test:
-    desc: Type-check and run the tests
+    desc: Check types, lint, test with coverage, and always report code quality
     cmds:
-      - npm test
+      - node scripts/test/run.mjs
 
   dev:
     desc: Run Repstack locally with a local D1 database

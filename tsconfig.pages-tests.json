@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.pages.json",
+  "compilerOptions": {
+    "rootDir": "."
+  },
+  "include": [
+    "server/**/*.test.ts",
+    "functions/**/*.test.ts"
+  ],
+  "exclude": []
+}

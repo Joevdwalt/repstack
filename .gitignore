@@ -22,3 +22,7 @@ npm-debug.log*
 # Operating system metadata
 .DS_Store
 Thumbs.db
+
+# Verification artifacts
+/coverage/
+/reports/

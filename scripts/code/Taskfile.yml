@@ -1,7 +1,18 @@
 version: '3'
 
 tasks:
-  tslint:
-    desc: Lint all TypeScript source files and tests
+  typecheck:
+    desc: Type-check browser code, Pages Functions, server helpers, and tests
     cmds:
-      - npm run lint
+      - ./node_modules/.bin/tsc -p tsconfig.browser.json --noEmit
+      - ./node_modules/.bin/tsc -p tsconfig.pages.json
+      - ./node_modules/.bin/tsc -p tsconfig.tests.json
+      - ./node_modules/.bin/tsc -p tsconfig.pages-tests.json
+  tslint:
+    desc: Enforce TypeScript lint and quality thresholds
+    cmds:
+      - ./node_modules/.bin/eslint "**/*.{ts,tsx}" --max-warnings 0
+  quality:
+    desc: Report metrics for every TypeScript function and enforce quality gates
+    cmds:
+      - node scripts/code/quality.mjs

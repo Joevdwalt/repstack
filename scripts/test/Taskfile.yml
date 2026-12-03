@@ -1,0 +1,22 @@
+version: '3'
+
+vars:
+  UNIT_COMMAND: node --import tsx --test "src/**/*.test.ts" "server/**/*.test.ts" "functions/**/*.test.ts" "scripts/**/*.test.mjs"
+
+tasks:
+  unit:
+    desc: Run unit tests independently
+    cmds:
+      - '{{.UNIT_COMMAND}}'
+  coverage:
+    desc: Run unit tests once and report coverage for all application TypeScript
+    cmds:
+      - >-
+        ./node_modules/.bin/c8 --all --extension .ts
+        --include 'src/**/*.ts' --include 'server/**/*.ts' --include 'functions/**/*.ts'
+        --exclude '**/*.test.ts' --reporter text --reporter lcov
+        {{.UNIT_COMMAND}}
+  auth:
+    desc: Test authentication against an isolated local Pages server
+    cmds:
+      - node scripts/test/auth.mjs

@@ -98,4 +98,4 @@ Implementation requires additional analysis tooling, test orchestration, coverag
 
 Refactoring to meet thresholds must preserve behaviour, feature-based organisation, and colocated tests. Build-time type checking remains in place as required by ADR0002.
 
-This proposed record documents the intended outcome; it does not establish that the reporting, coverage analysis, or quality gates are already implemented.
+The quality tooling implements these gates across existing and new TypeScript, with no transitional baseline. `task test` always prints the quality summary. `task code:quality` also writes `reports/quality.json`; coverage is written under `coverage/`.
