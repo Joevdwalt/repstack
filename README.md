@@ -11,6 +11,7 @@ Project documentation lives in `docs/`.
 | `docs/adr/` | [ADR0001 Feature-based source layout](docs/adr/ADR0001-feature-based-source-layout.md) groups browser implementation and tests by feature. |
 | `docs/adr/` | [ADR0002 Adopt TypeScript](docs/adr/ADR0002-adopt-typescript.md) establishes TypeScript for the browser app and workout sync API. |
 | `docs/adr/` | [ADR0003 Email and password accounts](docs/adr/ADR0003-email-password-accounts.md) covers account sessions, private workout sync, and existing workout imports. |
+| `docs/adr/` | [ADR0004 TypeScript code quality and complexity](docs/adr/ADR0004-typescript-code-quality-and-complexity.md) proposes measurable quality thresholds, complexity reporting, and integration with the existing test and task workflows. |
 | `docs/rdr/` | [RDR0001 Repository Document Guidance](docs/rdr/RDR0001-repository-document-guidance.md) covers document structure, file naming, numbering, and index maintenance. |
 | `docs/rdr/` | [RDR0002 Task Script Layout](docs/rdr/RDR0002-task-script-layout.md) defines where Task scripts and included Taskfiles live. |
 
@@ -26,11 +27,13 @@ Install Node.js 22.13 or newer and Task. Run these commands from the repository 
 npm ci
 task build
 task test
+task code:tslint
 task dev
 ```
 
 `task build` checks the Pages Function and regenerates the static site in `dist/`.
 `task test` type-checks and runs the colocated tests.
+`task code:tslint` lints all TypeScript source files and tests with ESLint.
 `task dev` builds the site, applies migrations to local D1, and serves Repstack at
 `http://127.0.0.1:8788`. To use a separate local database, set `SETBOOK_DEV_STATE`
 to a different persistence directory.

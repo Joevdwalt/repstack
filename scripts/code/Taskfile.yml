@@ -1,0 +1,7 @@
+version: '3'
+
+tasks:
+  tslint:
+    desc: Lint all TypeScript source files and tests
+    cmds:
+      - npm run lint

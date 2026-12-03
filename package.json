@@ -2,8 +2,10 @@
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261201.1",
     "@types/node": "22.20.7",
+    "eslint": "10.16.0",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
     "wrangler": "4.170.0"
   },
   "name": "repstack",
@@ -12,6 +14,7 @@
     "node": ">=22.13.0"
   },
   "scripts": {
+    "lint": "eslint \"**/*.ts\" --max-warnings 0",
     "build": "tsc -p tsconfig.pages.json && node scripts/build/browser.mjs",
     "test": "tsc -p tsconfig.tests.json && node --import tsx --test \"src/**/*.test.ts\""
   },

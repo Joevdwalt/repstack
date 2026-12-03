@@ -1,6 +1,9 @@
 version: '3'
 
 includes:
+  code:
+    taskfile: scripts/code/Taskfile.yml
+    dir: .
   docs:
     taskfile: scripts/docs/Taskfile.yml
     dir: .
