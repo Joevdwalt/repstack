@@ -2,7 +2,7 @@
 
 | Date | Author | Status |
 | --- | --- | --- |
-| 2026-12-03 | Joe J van der Walt | Proposed |
+| 2026-12-03 | Joe J van der Walt | Accpeted |
 
 ## Context
 
