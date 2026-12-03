@@ -4,6 +4,7 @@ import { requireElement } from './shared/elements.js'
 import { loadWorkout } from './shared/workout-storage.js'
 import { moveControls, moveItem } from './workout/reorder.js'
 import { createCollapsibleMotion } from './workout/collapsible.js'
+import { createRestTimer, REST_CLOCK } from './rest-timer/rest-timer.js'
 import { startTopography } from './background/topography.js'
 import { isTimerTrigger, type Exercise, type Routine, type Session, type WorkoutSet, type WorkoutSnapshot } from './shared/workouts.js'
 
@@ -64,8 +65,9 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
   function card(exercise: Exercise,index: number){
     const prior=last(exercise.name)
     return `<article class="card exercise-card" data-ex="${index}">
-      <div class="heading"><h3><button type="button" class="exercise-toggle" data-act="toggle-exercise" aria-expanded="${!exercise.collapsed}" aria-controls="exercise-sets-${index}" aria-label="${exercise.collapsed?'Expand':'Collapse'} ${esc(exercise.name)}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><span>${esc(exercise.name)}</span></button></h3><div class="exercise-actions">${moveControls('exercise',index,state.session?.ex.length ?? 0)}${button('remove','Remove','quiet')}</div></div>
-      <p class="exercise-overview"${exercise.collapsed?'':' hidden'}>${exercise.sets.filter(set=>set.done).length} of ${exercise.sets.length} sets completed</p>
+      <div class="heading"><h3><button type="button" class="exercise-toggle" data-act="toggle-exercise" aria-expanded="${!exercise.collapsed}" aria-controls="exercise-sets-${index}" aria-label="${exercise.collapsed?'Expand':'Collapse'} ${esc(exercise.name)}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><span class="exercise-label"><span>${esc(exercise.name)}</span><span class="exercise-overview"${exercise.collapsed?'':' hidden'}>${exercise.sets.filter(set=>set.done).length} of ${exercise.sets.length} sets completed</span></span></button></h3>
+        <details class="action-menu exercise-options"><summary aria-label="Actions for ${esc(exercise.name)}" title="Exercise actions"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div class="action-menu-panel exercise-actions">${moveControls('exercise',index,state.session?.ex.length ?? 0)}<button type="button" class="exercise-remove" data-act="remove" aria-label="Remove ${esc(exercise.name)}" title="Remove exercise"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg></button></div></details>
+      </div>
       <div id="exercise-sets-${index}" class="exercise-details" data-state="${exercise.collapsed?'closed':'open'}"${exercise.collapsed?' hidden inert':''}>
       <ol class="set-list">${exercise.sets.map((set,i)=>{
         const name=esc(exercise.name)+' set '+(i+1)
@@ -97,21 +99,9 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
     toggle.setAttribute('aria-expanded',String(!collapsed))
     toggle.setAttribute('aria-label',(collapsed?'Expand ':'Collapse ')+entry.name)
   }
-  function setRestSeconds(seconds: number){
-    const session=state.session
-    if(!session || !Number.isSafeInteger(seconds) || seconds<0 || seconds>86400)return
-    const now=Date.now()
-    if(session.rest>now)session.rest=now+seconds*1000
-    else{
-      state.timerSettings.seconds=Math.max(1,seconds)
-      session.rest=0
-    }
-    save()
-    tick()
-  }
   function draw(){
+    restTimer.refresh()
     collapsibleMotion.finishAll()
-    cancelRestMotion()
     const session=state.session
     for(const tab of ['workout','history','templates','settings']){
       const control=$(tab==='workout'?'#active':'#'+tab)
@@ -136,35 +126,23 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
       <div class="completion"><div id="progress-ring" class="progress-ring" aria-hidden="true"><strong id="progress-count"></strong></div>
         <span id="progress-title">Completed sets</span><progress class="sr-only" id="set-progress" aria-labelledby="progress-title"></progress></div>
       <div class="session-actions">
-        ${button('finish','Finish workout','solid')}${button('save-template','Save as template')}
-        ${button('rename','Rename workout','quiet')}${button('cancel','Cancel workout','quiet')}
+        ${button('finish','Finish workout','solid')}
+        ${REST_CLOCK}
+        <details class="action-menu workout-options"><summary class="outline">More<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary><div class="action-menu-panel">${button('save-template','Save as template')}${button('rename','Rename workout','quiet')}${button('cancel','Cancel workout','quiet')}</div></details>
       </div>
     </section>
     <div class="layout">
-      <div class="rest-slot"><section class="card rest">
-        <div><h2>Rest timer</h2><div id="timer" class="time" role="timer"></div></div>${button('timer','Start timer')}
-        <form id="rest-adjustments" class="rest-adjustments">
-          <label id="rest-seconds-label" for="rest-seconds">Duration (seconds)</label>
-          <div class="rest-stepper">
-            <button type="button" class="outline" data-act="rest-minus" aria-label="Subtract 15 seconds">−15s</button>
-            <input id="rest-seconds" name="seconds" type="number" min="1" max="86400" step="1" required inputmode="numeric" aria-labelledby="rest-seconds-label">
-            <button type="button" class="outline" data-act="rest-plus" aria-label="Add 15 seconds">+15s</button>
-          </div>
-        </form>
-      </section><span class="sr-only" id="rest-status" role="status"></span></div>
-      <section class="exercise-list"><div class="heading"><h2>Exercises</h2>${button('exercise','+ Add exercise')}</div>
-        ${session.ex.length?'<div class="exercise-toolbar">'+button('expand-all','Expand all','quiet')+button('collapse-all','Collapse all','quiet')+'</div>':''}
+      <section class="exercise-list" aria-label="Workout exercises"><div class="exercise-toolbar">
+        ${session.ex.length?`<div class="exercise-group-controls">
+          <button type="button" class="quiet exercise-group-button" data-act="expand-all" title="Expand all exercises"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 7 4-4 4 4M12 3v6M4 12h16m-12 5 4 4 4-4M12 15v6"/></svg><span>Expand all</span></button>
+          <button type="button" class="quiet exercise-group-button" data-act="collapse-all" title="Collapse all exercises"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 4 4 4 4-4M12 2v6M4 12h16m-12 8 4-4 4 4M12 16v6"/></svg><span>Collapse all</span></button>
+        </div>`:''}
+        <div class="exercise-add-top">${button('exercise','+ Add exercise')}</div>
+        </div>
         ${session.ex.map(card).join('')||'<p class="muted">Add an exercise to log your sets.</p>'}
         <div class="mobile-workout-actions">${button('exercise','+ Add exercise','solid')}</div>
       </section>
     </div>`
-    const restForm=requireElement('#rest-adjustments',HTMLFormElement)
-    const restInput=requireElement('#rest-seconds',HTMLInputElement,restForm)
-    const applyRest=()=>{
-      if(restForm.reportValidity())setRestSeconds(restInput.valueAsNumber)
-    }
-    restForm.onsubmit=event=>{event.preventDefault();applyRest();restInput.blur()}
-    restInput.onchange=applyRest
     session.ex.forEach((entry,index)=>{
       if(!entry.collapsed && !revealedExercises.has(entry)){
         const panel=$('[data-ex="'+index+'"]')
@@ -173,7 +151,7 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
       revealedExercises.add(entry)
     })
     updateProgress()
-    tick(false)
+    tick()
   }
   function drawHistory(){
     const active=state.session
@@ -200,59 +178,18 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
   }
   const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
   const collapsibleMotion=createCollapsibleMotion(reduceMotion)
-  const mobileLayout=window.matchMedia('(max-width: 800px)')
-  let restMotion: Animation | undefined
+  const restTimer=createRestTimer({
+    getSession:()=>state.session,
+    getDuration:()=>state.timerSettings.seconds,
+    setDuration:seconds=>{state.timerSettings.seconds=seconds},
+    save,
+  })
 
-  function cancelRestMotion(){
-    restMotion?.cancel()
-    restMotion=undefined
-  }
-
-  function moveRestPanel(rest: HTMLElement,from: DOMRect,running: boolean){
-    const to=rest.getBoundingClientRect()
-    const viewport=window.visualViewport
-    const top=viewport?.offsetTop??0
-    const bottom=top+(viewport?.height??window.innerHeight)
-    const visible=(rect: DOMRect)=>rect.top<bottom && rect.bottom>top
-    if(!visible(to))return
-
-    if(visible(from)){
-      restMotion=rest.animate([
-        {transform:'translate('+ (from.left-to.left) +'px, '+ (from.top-to.top) +'px)'},
-        {transform:'translate(0, 0)'}
-      ],{duration:240,easing:'cubic-bezier(.2,.75,.25,1)'})
-    }else if(running){
-      restMotion=rest.animate([
-        {transform:'translateY(12px)',opacity:.7},
-        {transform:'translateY(0)',opacity:1}
-      ],{duration:180,easing:'ease-out'})
-    }
-  }
-
-  function tick(announce=true){
+  function tick(){
+    restTimer.refresh()
     const session=state.session, elapsed=document.querySelector('#elapsed')
     if(!session||!elapsed)return
     elapsed.textContent=clock(Math.max(0,Math.floor((Date.now()-session.start)/1000)))+' elapsed'
-    const remaining=Math.max(0,Math.ceil((session.rest-Date.now())/1000))
-    const rest=$('.rest'), running=remaining>0
-    const changed=running!==rest.classList.contains('is-running')
-    const from=changed && announce && mobileLayout.matches && !reduceMotion.matches &&
-      typeof rest.animate==='function' ? rest.getBoundingClientRect() : null
-
-    if(changed){
-      cancelRestMotion()
-      rest.classList.toggle('is-running',running)
-      if(announce){
-        $('#rest-status').textContent=running?'Rest timer started':session.rest?'Rest complete':'Rest skipped'
-      }
-    }
-    $('#timer').textContent=clock(remaining||(session.rest?0:state.timerSettings.seconds))
-    const restInput=requireElement('#rest-seconds',HTMLInputElement)
-    if(document.activeElement!==restInput)restInput.value=String(running?remaining:state.timerSettings.seconds)
-    $('#rest-seconds-label').textContent=running?'Remaining (seconds)':'Duration (seconds)'
-    const timerButton=$('[data-act="timer"]'), label=running?'Skip rest':'Start timer'
-    if(timerButton.textContent!==label)timerButton.textContent=label
-    if(from)moveRestPanel(rest,from,running)
   }
 
   function dialog(html: string){
@@ -291,10 +228,33 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
     return Number(element.closest<HTMLElement>('[data-'+key+']')?.dataset[key])
   }
 
+  document.addEventListener('keydown',event=>{
+    if(event.key!=='Escape')return
+    const menu=main.querySelector<HTMLDetailsElement>('.action-menu[open]')
+    if(!menu)return
+    event.preventDefault()
+    menu.open=false
+    requireElement('summary',HTMLElement,menu).focus({preventScroll:true})
+  })
+  document.addEventListener('toggle',event=>{
+    const menu=event.target
+    if(!(menu instanceof HTMLDetailsElement) || !menu.matches('.action-menu') || !menu.open || !main.contains(menu))return
+    main.querySelectorAll<HTMLDetailsElement>('.action-menu[open]').forEach(other=>{
+      if(other!==menu)other.open=false
+    })
+    requireElement('.action-menu-panel',HTMLElement,menu).scrollIntoView({block:'nearest'})
+  },true)
+
   document.addEventListener('click',event=>{
     if(!(event.target instanceof Element))return
+    const currentMenu=event.target.closest<HTMLDetailsElement>('.action-menu')
+    main.querySelectorAll<HTMLDetailsElement>('.action-menu[open]').forEach(menu=>{
+      if(menu!==currentMenu)menu.open=false
+    })
     const control=event.target.closest<HTMLElement>('[data-act]')
     if(!control)return
+    if(currentMenu)currentMenu.open=false
+    restTimer.enableSound()
     const action=control.dataset.act
     const session=state.session
 
@@ -346,10 +306,8 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
       save()
       return
     }
-    if(action==='rest-minus' || action==='rest-plus'){
-      const remaining=Math.max(0,Math.ceil((session.rest-Date.now())/1000))
-      const seconds=remaining||state.timerSettings.seconds
-      setRestSeconds(Math.min(86400,Math.max(remaining?0:1,seconds+(action==='rest-plus'?15:-15))))
+    if(action==='rest-open'){
+      restTimer.open()
       return
     }
 
@@ -365,6 +323,7 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
       if(!moveItem(session.ex,exerciseIndex,direction))return
       commit()
       const panel=$('[data-ex="'+(exerciseIndex+direction)+'"]')
+      requireElement('.exercise-options',HTMLDetailsElement,panel).open=true
       const target=panel.querySelector<HTMLButtonElement>('[data-act="'+action+'"]:not(:disabled)') ??
         requireElement('.reorder-button:not(:disabled)',HTMLButtonElement,panel)
       target.focus({preventScroll:true})
@@ -421,20 +380,13 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
         }
       }
       set.done=!set.done
-      if(set.done && state.timerSettings.enabled && (state.timerSettings.trigger==='set' || entry.sets.every(set=>set.done))){
-        session.rest=Date.now()+state.timerSettings.seconds*1000
-      }
+      const startRest=set.done && state.timerSettings.enabled && (state.timerSettings.trigger==='set' || entry.sets.every(set=>set.done))
       control.setAttribute('aria-pressed',String(set.done))
       row.classList.toggle('just-completed',set.done && !reduceMotion.matches)
       for(const field of fields)field.disabled=set.done
-      save()
+      if(startRest)restTimer.start()
+      else save()
       updateProgress()
-      tick()
-      return
-    }
-    if(action==='timer'){
-      session.rest=session.rest>Date.now()?0:Date.now()+state.timerSettings.seconds*1000
-      save()
       tick()
       return
     }
@@ -552,8 +504,6 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
   }
   main.addEventListener('animationend',clearSetHighlight)
   main.addEventListener('animationcancel',clearSetHighlight)
-  reduceMotion.addEventListener('change',cancelRestMotion)
-  window.addEventListener('resize',cancelRestMotion)
 
   const viewport=window.visualViewport
   function positionMobileControls(){
@@ -564,7 +514,6 @@ function startApp(state: WorkoutSnapshot,user: User,storageKey: string){
   }
   if(viewport){
     viewport.addEventListener('resize',()=>{
-      cancelRestMotion()
       positionMobileControls()
     })
     viewport.addEventListener('scroll',positionMobileControls)

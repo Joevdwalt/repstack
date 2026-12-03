@@ -74,3 +74,14 @@ with native Web Animations: a 350ms height transition, fade, and 2px blur. The
 animation reverses smoothly on repeated toggles, keeps focus accessible, and
 removes height movement under reduced motion. Expand all and Collapse all use
 the same behavior.
+
+## Rest timer
+
+The clock button opens the rest timer. Starting a rest opens its dialog; hiding
+the dialog keeps the countdown running. At completion it shows “Rest finished”
+and plays a short local chime. The dialog retains the ±15-second controls and
+typed duration. Skipping a rest or ending the workout cancels its chime.
+
+Sound is enabled by a user interaction, as required by browser autoplay rules.
+The page must remain open; device mute settings and browser suspension can
+prevent or delay sound while the device is locked.
