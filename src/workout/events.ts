@@ -1,4 +1,5 @@
 import { requireElement } from '../shared/elements.js';
+import { onExerciseFocus, revealExerciseControl } from './layout.js';
 import { main, type WorkoutApp } from '../workout/workout-app.js';
 export function handleClick(this: WorkoutApp, event: MouseEvent) {
     if (!(event.target instanceof Element))
@@ -82,7 +83,9 @@ export function onToggle(this: WorkoutApp, event: Event) {
         if (other !== menu)
             other.open = false;
     });
-    requireElement('.action-menu-panel', HTMLElement, menu).scrollIntoView({ block: 'nearest' });
+    const panel = requireElement('.action-menu-panel', HTMLElement, menu);
+    panel.scrollIntoView({ block: 'nearest' });
+    revealExerciseControl(panel);
 }
 export function registerEvents(this: WorkoutApp) {
     this.$('#active').onclick = () => { this.page = 'workout'; this.draw(); };
@@ -93,6 +96,7 @@ export function registerEvents(this: WorkoutApp) {
     this.$('#settings').onclick = () => { this.page = 'settings'; this.draw(); };
     this.$('.dock').addEventListener('click', () => window.scrollTo(0, 0));
     this.$('#templates').onclick = () => { this.page = 'templates'; this.draw(); };
+    main.addEventListener('focusin', onExerciseFocus);
     main.addEventListener('animationend', this.clearSetHighlight);
     main.addEventListener('animationcancel', this.clearSetHighlight);
     if (this.viewport) {
