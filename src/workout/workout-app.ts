@@ -22,6 +22,9 @@ export class WorkoutApp {
     state: WorkoutSnapshot;
     user: User;
     storageKey: string;
+    resumeKey: string;
+    resumeExercise = 0;
+    resumePending = false;
     revealedExercises!: WeakSet<Exercise>;
     $!: (selector: string) => HTMLElement;
     modal!: HTMLDialogElement;
@@ -95,6 +98,8 @@ export class WorkoutApp {
         this.state = state;
         this.user = user;
         this.storageKey = storageKey;
+        this.resumeKey = 'setbook.workout.resume.' + user.id;
+        this.restoreResumeExercise();
         this.initialiseState();
         this.initialiseControls();
         this.registerEvents();
@@ -123,6 +128,25 @@ export class WorkoutApp {
         };
         this.page = 'workout';
     }
+    restoreResumeExercise() {
+        const session = this.state.session;
+        if (!session)
+            return;
+        this.resumeExercise = savedExercise(localStorage.getItem(this.resumeKey), session.start, session.ex.length);
+        if (!session.ex[this.resumeExercise])
+            this.resumeExercise = session.ex.findIndex(exercise => exercise.sets.some(set => !set.done));
+        if (this.resumeExercise < 0)
+            this.resumeExercise = Math.max(0, session.ex.length - 1);
+        if (session.ex[this.resumeExercise])
+            session.ex[this.resumeExercise].collapsed = false;
+        this.resumePending = this.resumeExercise > 0;
+    }
+    rememberResumeExercise(index: number) {
+        this.resumeExercise = index;
+        const session = this.state.session;
+        if (session)
+            localStorage.setItem(this.resumeKey, JSON.stringify({ start: session.start, exercise: index }));
+    }
     initialiseControls() {
         this.clock = clock;
         this.date = date;
@@ -138,6 +162,17 @@ export class WorkoutApp {
         });
         this.names = ['Ab Wheel', 'Bench Press', 'Squat', 'Deadlift', 'Lat Pulldown', 'Shoulder Press', 'Seated Row', 'Biceps Curl'];
         this.viewport = window.visualViewport;
+    }
+}
+function savedExercise(serialized: string | null, start: number, count: number): number {
+    try {
+        const saved = JSON.parse(serialized ?? 'null') as { start?: unknown; exercise?: unknown } | null;
+        return saved?.start === start && Number.isInteger(saved.exercise) && Number(saved.exercise) >= 0 && Number(saved.exercise) < count
+            ? Number(saved.exercise)
+            : -1;
+    }
+    catch {
+        return -1;
     }
 }
 export function startApp(state: WorkoutSnapshot, user: User, storageKey: string) { new WorkoutApp(state, user, storageKey); }

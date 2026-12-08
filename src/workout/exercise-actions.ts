@@ -25,6 +25,8 @@ export function toggleAction(this: WorkoutApp, control: HTMLElement) {
     if (!entry)
         return;
     this.setExerciseCollapsed(entry, exerciseIndex, !entry.collapsed);
+    if (!entry.collapsed)
+        this.rememberResumeExercise(exerciseIndex);
     this.save();
     return;
 }
@@ -39,6 +41,7 @@ export function moveExerciseAction(this: WorkoutApp, control: HTMLElement, actio
     const direction = action === 'exercise-up' ? -1 : 1;
     if (!moveItem(session.ex, exerciseIndex, direction))
         return;
+    this.rememberResumeExercise(exerciseIndex + direction);
     this.commit();
     const panel = this.$('[data-ex="' + (exerciseIndex + direction) + '"]');
     requireElement('.exercise-options', HTMLDetailsElement, panel).open = true;
@@ -56,6 +59,7 @@ export function addSetAction(this: WorkoutApp, control: HTMLElement) {
     const entry = session.ex[exerciseIndex];
     if (!entry)
         return;
+    this.rememberResumeExercise(exerciseIndex);
     const previous = entry.sets.at(-1);
     entry.sets.push(previous && previous.kg !== '' && previous.reps !== ''
         ? { kg: previous.kg, reps: previous.reps, done: false }

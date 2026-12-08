@@ -19,8 +19,10 @@ export function entryAction(this: WorkoutApp, control: HTMLElement, action: stri
         const name = input.value.trim();
         if (!name)
             return;
-        if (adding)
+        if (adding) {
             session.ex.push(this.exercise(name));
+            this.rememberResumeExercise(session.ex.length - 1);
+        }
         else
             session.title = name;
         this.modal.close();
@@ -49,8 +51,10 @@ export function confirmAction(this: WorkoutApp, control: HTMLElement, action: st
     const label = { finish: 'Save workout', cancel: 'Discard session', remove: 'Remove exercise' }[action];
     this.dialog('<h2>' + title + '</h2><p>' + message + '</p><button id="confirm" class="solid">' + label + '</button>');
     this.$('#confirm').onclick = () => {
-        if (action === 'remove')
+        if (action === 'remove') {
             session.ex.splice(exerciseIndex, 1);
+            this.rememberResumeExercise(Math.max(0, Math.min(exerciseIndex, session.ex.length - 1)));
+        }
         else {
             if (action === 'finish') {
                 const completed = session.ex.map(entry => ({ ...entry, sets: entry.sets.filter(set => set.done) }));
