@@ -1,4 +1,5 @@
 import { requireElement } from "../shared/elements.js";
+import { forgetOfflineUser } from "../auth/auth.js";
 import { DEFAULT_TIMER_SETTINGS, isSyncRevision, isSyncSnapshot, type SyncRevision, type SyncSnapshot, type WorkoutSnapshot, } from "../shared/workouts.js";
 interface SyncAccount extends SyncRevision {
     pending: boolean;
@@ -131,6 +132,14 @@ class CloudSync {
         }
     };
     syncAttempt = async (account: SyncAccount): Promise<boolean> => {
+        const sessionResponse = await fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
+        if (sessionResponse.status === 401)
+            throw new Error('Your session expired. Sign in again. Your changes are saved on this device.');
+        if (!sessionResponse.ok)
+            throw new Error('Could not verify your session. Your changes are saved on this device.');
+        const sessionBody = await sessionResponse.json() as { user?: { id?: unknown } };
+        if (sessionBody.user?.id !== this.user.id)
+            throw new Error('The signed-in account changed. Sign in again. Your changes are saved on this device.');
         const response = await this.request();
         if (response.status === 404 && account.revision === 0)
             return this.upload(account, this.getState());
@@ -171,6 +180,7 @@ class CloudSync {
             });
             if (!response.ok)
                 throw new Error("Could not sign out. Please try again.");
+            forgetOfflineUser();
             // Keep the account's isolated local copy for unsynced edits and future sign-ins.
             window.location.reload();
         }

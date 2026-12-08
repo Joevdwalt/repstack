@@ -26,7 +26,7 @@ beforeEach(() => {
 afterEach(() => { mock.restoreAll(); dom.window.close(); });
 test('cloud conflicts require explicit confirmation before replacing local data', async () => {
     const remote = snapshot('Remote');
-    mock.method(globalThis, 'fetch', async () => Response.json({ revision: 2, state: remote }));
+    mock.method(globalThis, 'fetch', async (input: string | URL | Request) => String(input).includes('/api/auth/session') ? Response.json({ user: { id: 'user' } }) : Response.json({ revision: 2, state: remote }));
     const confirm = mock.method(dom.window, 'confirm', () => false);
     const sync = createSync();
     await sync.sync();
@@ -46,6 +46,8 @@ test('choosing local data uploads against the confirmed remote revision', async 
         state: WorkoutSnapshot;
     }[] = [];
     mock.method(globalThis, 'fetch', async (_input: string | URL | Request, init?: RequestInit) => {
+        if (String(_input).includes('/api/auth/session'))
+            return Response.json({ user: { id: 'user' } });
         if (init?.method === 'PUT') {
             uploads.push(JSON.parse(String(init.body)));
             return Response.json({ revision: 3 });

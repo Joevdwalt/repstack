@@ -75,6 +75,17 @@ test('starts a workout, adds an exercise, validates and completes sets, and save
     click('#history');
     assert.match(dom.window.document.querySelector('#main')!.textContent!, /Squat/);
 });
+test('restores the active exercise for the same workout session', () => {
+    app.state.session = { title: 'Session', start: 44, rest: Date.now() + 30000, ex: [
+        { name: 'Squat', collapsed: true, sets: [{ kg: 50, reps: 8, done: true }] },
+        { name: 'Row', collapsed: true, sets: [{ kg: 30, reps: 10, done: false }] },
+    ] };
+    localStorage.setItem('setbook.workout.resume.test-account', JSON.stringify({ start: 44, exercise: 1 }));
+    app.restoreResumeExercise();
+    app.draw();
+    assert.equal(app.state.session.ex[1].collapsed, false);
+    assert.equal(dom.window.document.querySelector('[data-ex="1"] .exercise-details')?.hasAttribute('hidden'), false);
+});
 test('completed sets accept valid inline edits and retain completion', () => {
     const deadline = Date.now() + 30000;
     app.state.session = { title: 'Session', start: 1, rest: deadline, ex: [{ name: 'Row', sets: [{ kg: 40, reps: 8, done: true }] }] };

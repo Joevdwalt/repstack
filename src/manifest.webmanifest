@@ -1,0 +1,9 @@
+{
+  "name": "Repstack Workout Log",
+  "short_name": "Repstack",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1017",
+  "theme_color": "#0b1017",
+  "icons": [{ "src": "favicon.png", "sizes": "64x64", "type": "image/png" }]
+}

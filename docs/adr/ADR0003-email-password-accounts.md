@@ -18,6 +18,8 @@ Keep each account's workout key on the server. Require the expected account ID o
 
 Require login before opening the browser app. Offer an explicit import of pre-account device workouts during sign-up. Preserve the old device data and legacy bearer-key API for existing clients. Legacy bearer keys remain credentials for their original workout logs; accounts do not expose their own workout keys.
 
+Cache the public app shell for Home Screen use while offline. After online authentication, remember the current account identity on that device so its isolated local workouts can open offline. This identity is not an authentication credential. Require a valid server session before uploading local changes, and keep local changes on the device when the session is unavailable or belongs to a different account. Signing out clears the remembered identity.
+
 ## Consequences
 
 Apply `migrations/0002_accounts.sql` before deploying the new Functions. `task server:deploy` applies pending production migrations. No external authentication service or secret is required. Enable Node compatibility for native scrypt. Password hashing must be tested in the deployed Workers runtime; if the account request exceeds the current plan's CPU allowance, use a Workers plan with enough CPU or a managed authentication service rather than weakening the password hash.

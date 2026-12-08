@@ -69,6 +69,10 @@ export function draw(this: WorkoutApp): void {
         }
         this.revealedExercises.add(entry);
     });
+    if (this.resumePending) {
+        this.resumePending = false;
+        window.requestAnimationFrame?.(() => main.querySelector('[data-ex="' + this.resumeExercise + '"]')?.scrollIntoView({ block: 'start' }));
+    }
     this.updateProgress();
     this.tick();
 }

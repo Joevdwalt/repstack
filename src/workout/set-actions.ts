@@ -2,6 +2,7 @@ import type { TimerSettings, WorkoutSet } from '../shared/workouts.js';
 import { type WorkoutApp } from '../workout/workout-app.js';
 export function removeSetAction(this: WorkoutApp, control: HTMLElement) {
     const exerciseIndex = this.closestIndex(control, 'ex');
+    this.rememberResumeExercise(exerciseIndex);
     const entry = this.state.session?.ex[exerciseIndex];
     const index = this.closestIndex(control, 'set');
     if (!entry?.sets[index])
@@ -19,6 +20,7 @@ export function checkSetAction(this: WorkoutApp, control: HTMLElement) {
     if (!session)
         return;
     const exerciseIndex = this.closestIndex(control, 'ex');
+    this.rememberResumeExercise(exerciseIndex);
     const entry = session.ex[exerciseIndex];
     if (!entry)
         return;

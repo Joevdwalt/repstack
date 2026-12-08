@@ -63,6 +63,7 @@ export function onInput(this: WorkoutApp, event: Event) {
     const set = this.state.session?.ex[this.closestIndex(input, 'ex')]?.sets[this.closestIndex(input, 'set')];
     if (!set)
         return;
+    this.rememberResumeExercise(this.closestIndex(input, 'ex'));
     if (updateSetField(set, field, input, event.type === 'focusout'))
         this.save();
 }

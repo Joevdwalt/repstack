@@ -3,6 +3,7 @@ export interface User {
     id: string;
     email: string;
 }
+const OFFLINE_USER_KEY = 'repstack.offline-user';
 class AccountScreen {
     main = requireElement('#main', HTMLElement);
     dock = requireElement('.dock', HTMLElement);
@@ -13,6 +14,7 @@ class AccountScreen {
         this.main.innerHTML = '<section class="card auth-card"><p role="status">Checking your account…</p></section>';
     }
     enter(user: User, importLocal = false) {
+        localStorage.setItem(OFFLINE_USER_KEY, JSON.stringify(user));
         this.dock.hidden = false;
         this.start(user, importLocal);
     }
@@ -29,7 +31,12 @@ class AccountScreen {
             this.render(response.status === 401 ? '' : 'Accounts are temporarily unavailable. Please try again.');
         }
         catch {
-            this.render('Could not connect. Check your connection and try again.');
+            const saved = readOfflineUser();
+            if (saved) {
+                this.enter(saved);
+                return;
+            }
+            this.render('Could not connect. Sign in online once to enable offline workouts.');
         }
     }
     async credentials(form: HTMLFormElement) {
@@ -103,4 +110,16 @@ function accountError(error: unknown) {
 }
 export async function requireAccount(start: (user: User, importLocal: boolean) => void) {
     await new AccountScreen(start).check();
+}
+export function forgetOfflineUser() {
+    localStorage.removeItem(OFFLINE_USER_KEY);
+}
+function readOfflineUser(): User | null {
+    try {
+        const value: unknown = JSON.parse(localStorage.getItem(OFFLINE_USER_KEY) ?? 'null');
+        if (typeof value === 'object' && value !== null && 'id' in value && 'email' in value && typeof value.id === 'string' && typeof value.email === 'string')
+            return { id: value.id, email: value.email };
+    }
+    catch { /* Ignore unreadable offline identity. */ }
+    return null;
 }
