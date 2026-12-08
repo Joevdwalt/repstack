@@ -32,6 +32,20 @@ function submit(selector: string) {
     assert.ok(form, selector);
     form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
 }
+function enterValue(input: HTMLInputElement, value: string) {
+    input.value = value;
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+}
+function touch(target: Element, type: string, clientX: number, clientY = 0) {
+    const event = new dom.window.MouseEvent(type, { bubbles: true, clientX, clientY });
+    target.dispatchEvent(Object.assign(event, { pointerType: 'touch', pointerId: 1, isPrimary: true }));
+}
+function moveTouch(target: Element, clientX: number, clientY: number, keepDragging: boolean) {
+    touch(target, 'pointermove', clientX, clientY);
+    const event = new dom.window.Event('touchmove', { bubbles: true, cancelable: true });
+    target.dispatchEvent(Object.assign(event, { touches: [{ clientX, clientY }] }));
+    assert.equal(event.defaultPrevented, keepDragging);
+}
 before(async () => {
     installDom();
     mock.timers.enable({ apis: ['setInterval'] });
@@ -49,11 +63,10 @@ test('starts a workout, adds an exercise, validates and completes sets, and save
     click('[data-name="Squat"]');
     assert.equal(app.state.session?.ex[0].name, 'Squat');
     const reps = dom.window.document.querySelector<HTMLInputElement>('[data-field="reps"]')!;
-    reps.value = '8';
-    reps.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    enterValue(reps, '8');
     click('[data-act="check"]');
     assert.equal(app.state.session?.ex[0].sets[0].done, true);
-    assert.equal(reps.disabled, true);
+    assert.equal(reps.disabled, false);
     assert.ok(app.state.session!.rest > Date.now());
     click('[data-act="finish"]');
     click('#confirm');
@@ -61,6 +74,27 @@ test('starts a workout, adds an exercise, validates and completes sets, and save
     assert.equal(app.state.logs[0].ex[0].sets[0].reps, '8');
     click('#history');
     assert.match(dom.window.document.querySelector('#main')!.textContent!, /Squat/);
+});
+test('completed sets accept valid inline edits and retain completion', () => {
+    const deadline = Date.now() + 30000;
+    app.state.session = { title: 'Session', start: 1, rest: deadline, ex: [{ name: 'Row', sets: [{ kg: 40, reps: 8, done: true }] }] };
+    app.draw();
+    const completedReps = dom.window.document.querySelector<HTMLInputElement>('[data-field="reps"]')!;
+    const completedWeight = dom.window.document.querySelector<HTMLInputElement>('[data-field="kg"]')!;
+    assert.equal(completedReps.disabled, false);
+    assert.equal(completedWeight.disabled, false);
+    enterValue(completedReps, '');
+    completedReps.dispatchEvent(new dom.window.Event('focusout', { bubbles: true }));
+    assert.equal(completedReps.value, '8');
+    enterValue(completedReps, '9');
+    enterValue(completedWeight, '42.5');
+    assert.equal(app.state.session?.ex[0].sets[0].done, true);
+    assert.equal(app.state.session!.rest, deadline);
+    click('[data-act="finish"]');
+    click('#confirm');
+    assert.equal(app.state.session, null);
+    assert.equal(app.state.logs[0].ex[0].sets[0].reps, '9');
+    assert.equal(app.state.logs[0].ex[0].sets[0].kg, '42.5');
 });
 test('templates preserve set values and require confirmation to replace an active workout', () => {
     app.state.session = { title: 'Original', start: 1, rest: 0, ex: [{ name: 'Row', sets: [{ kg: 25, reps: 10, done: false }] }] };
@@ -79,19 +113,47 @@ test('templates preserve set values and require confirmation to replace an activ
     assert.equal(app.state.session?.ex[0].sets[0].kg, 25);
     assert.equal(app.page, 'workout');
 });
-test('set reordering, editing and exercise disclosure remain functional', () => {
+test('sets display labels above their values and can be removed', () => {
     app.state.session = { title: 'Session', start: 1, rest: 0, ex: [{ name: 'Row', sets: [{ kg: 10, reps: 5, done: false }, { kg: 20, reps: 8, done: false }] }] };
+    app.state.logs = [{ title: 'Previous', start: 0, end: 1, rest: 0, ex: [{ name: 'Row', sets: [{ kg: 56, reps: 8, done: true }] }] }];
     app.draw();
-    click('[data-set="1"] [data-act="set-up"]');
+    const row = dom.window.document.querySelector('[data-set="0"]')!;
+    const content = row.querySelector('.set-row-content')!;
+    assert.deepEqual(Array.from(content.children).slice(0, 4).map(column => column.firstElementChild?.textContent), ['Set', 'Previous', 'Weight (kg)', 'Reps']);
+    assert.deepEqual(Array.from(content.querySelectorAll('.set-value'), value => value.textContent), ['1', '56 kg']);
+    assert.equal(dom.window.document.querySelector('[data-set="1"] .set-stat:nth-child(2) .set-value')?.textContent, '-');
+    assert.equal(row.querySelector('.reorder-button'), null);
+    assert.equal(row.querySelector('[data-act="edit-set"]'), null);
+    click('[data-set="0"] [data-act="remove-set"]');
+    click('#remove-set');
+    assert.equal(app.state.session.ex[0].sets.length, 1);
     assert.equal(app.state.session.ex[0].sets[0].kg, 20);
-    click('[data-set="0"] [data-act="edit-set"]');
-    dom.window.document.querySelector<HTMLInputElement>('#edit-reps input')!.value = '12';
-    submit('#edit-reps');
-    assert.equal(app.state.session.ex[0].sets[0].reps, '12');
     click('[data-act="toggle-exercise"]');
     assert.equal(app.state.session.ex[0].collapsed, true);
     click('[data-act="expand-all"]');
     assert.equal(app.state.session.ex[0].collapsed, false);
+});
+test('a delete swipe survives vertical drift and still allows vertical scrolling', () => {
+    app.state.session = { title: 'Session', start: 1, rest: 0, ex: [{ name: 'Row', sets: [{ kg: 10, reps: 5, done: false }] }] };
+    app.draw();
+    const row = dom.window.document.querySelector<HTMLElement>('.set-row')!;
+    const button = row.querySelector('.remove-set')!;
+    Object.defineProperty(button, 'offsetWidth', { value: 88 });
+    row.setPointerCapture = () => {};
+    touch(row, 'pointerdown', 150);
+    moveTouch(row, 140, 55, false);
+    touch(row, 'pointerup', 140, 55);
+    const reps = row.querySelector('[data-field="reps"]')!;
+    touch(reps, 'pointerdown', 150);
+    moveTouch(reps, 140, -11, true);
+    touch(reps, 'lostpointercapture', 140, -11);
+    moveTouch(row, 95, -65, true);
+    touch(row, 'pointerup', 95, -65);
+    assert.equal(row.hasAttribute('data-swipe-open'), true);
+    touch(button, 'pointerdown', 95);
+    touch(row, 'pointermove', 150);
+    touch(row, 'pointerup', 150);
+    assert.equal(row.hasAttribute('data-swipe-open'), false);
 });
 test('settings persist and rest timer start, adjustment and skip still work', () => {
     app.state.session = { title: 'Session', start: 1, rest: 0, ex: [] };

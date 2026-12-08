@@ -1,5 +1,8 @@
 import { requireElement } from '../shared/elements.js';
+import type { WorkoutSet } from '../shared/workouts.js';
 import { onExerciseFocus, revealExerciseControl } from './layout.js';
+import { isValidSetField } from './set-actions.js';
+import { registerSetSwipe } from './set-swipe.js';
 import { main, type WorkoutApp } from '../workout/workout-app.js';
 export function handleClick(this: WorkoutApp, event: MouseEvent) {
     if (!(event.target instanceof Element))
@@ -23,9 +26,7 @@ export function handleClick(this: WorkoutApp, event: MouseEvent) {
         'toggle-exercise': this.toggleAction,
         'exercise-up': this.moveExerciseAction,
         'exercise-down': this.moveExerciseAction,
-        'set-up': this.moveSetAction,
-        'set-down': this.moveSetAction,
-        'edit-set': this.editSetAction,
+        'remove-set': this.removeSetAction,
         'set': this.addSetAction,
         'check': this.checkSetAction,
         'exercise': this.entryAction,
@@ -62,8 +63,19 @@ export function onInput(this: WorkoutApp, event: Event) {
     const set = this.state.session?.ex[this.closestIndex(input, 'ex')]?.sets[this.closestIndex(input, 'set')];
     if (!set)
         return;
+    if (updateSetField(set, field, input, event.type === 'focusout'))
+        this.save();
+}
+function updateSetField(set: WorkoutSet, field: 'kg' | 'reps', input: HTMLInputElement, leavingField: boolean): boolean {
+    if (set.done && !isValidSetField(input)) {
+        if (leavingField)
+            input.value = String(set[field]);
+        return false;
+    }
+    if (leavingField)
+        return false;
     set[field] = input.value;
-    this.save();
+    return true;
 }
 export function onKeydown(this: WorkoutApp, event: KeyboardEvent) {
     if (event.key !== 'Escape')
@@ -88,9 +100,11 @@ export function onToggle(this: WorkoutApp, event: Event) {
     revealExerciseControl(panel);
 }
 export function registerEvents(this: WorkoutApp) {
+    registerSetSwipe(main);
     this.$('#active').onclick = () => { this.page = 'workout'; this.draw(); };
     this.$('#history').onclick = () => { this.page = 'history'; this.draw(); };
     document.addEventListener('input', this.onInput);
+    main.addEventListener('focusout', this.onInput);
     document.addEventListener('keydown', this.onKeydown);
     document.addEventListener('toggle', this.onToggle, true);
     this.$('#settings').onclick = () => { this.page = 'settings'; this.draw(); };

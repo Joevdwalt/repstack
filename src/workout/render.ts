@@ -1,25 +1,27 @@
 import { REST_CLOCK } from '../rest-timer/rest-timer.js';
 import { requireElement } from '../shared/elements.js';
 import { type Exercise } from '../shared/workouts.js';
-import { moveControls } from '../workout/reorder.js';
+import { exerciseMoveControls } from '../workout/reorder.js';
 import { main, type WorkoutApp } from '../workout/workout-app.js';
 export function card(this: WorkoutApp, exercise: Exercise, index: number): string {
     const prior = this.last(exercise.name);
     return `<article class="card exercise-card" data-ex="${index}">
       <div class="heading"><h3><button type="button" class="exercise-toggle" data-act="toggle-exercise" aria-expanded="${!exercise.collapsed}" aria-controls="exercise-sets-${index}" aria-label="${exercise.collapsed ? 'Expand' : 'Collapse'} ${this.esc(exercise.name)}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg><span class="exercise-label"><span>${this.esc(exercise.name)}</span><span class="exercise-overview"${exercise.collapsed ? '' : ' hidden'}>${exercise.sets.filter(set => set.done).length} of ${exercise.sets.length} sets completed</span></span></button></h3>
-        <details class="action-menu exercise-options"><summary aria-label="Actions for ${this.esc(exercise.name)}" title="Exercise actions"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div class="action-menu-panel exercise-actions">${moveControls('exercise', index, this.state.session?.ex.length ?? 0)}<button type="button" class="exercise-remove" data-act="remove" aria-label="Remove ${this.esc(exercise.name)}" title="Remove exercise"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg></button></div></details>
+        <details class="action-menu exercise-options"><summary aria-label="Actions for ${this.esc(exercise.name)}" title="Exercise actions"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary><div class="action-menu-panel exercise-actions">${exerciseMoveControls(index, this.state.session?.ex.length ?? 0)}<button type="button" class="exercise-remove" data-act="remove" aria-label="Remove ${this.esc(exercise.name)}" title="Remove exercise"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg></button></div></details>
       </div>
       <div id="exercise-sets-${index}" class="exercise-details" data-state="${exercise.collapsed ? 'closed' : 'open'}"${exercise.collapsed ? ' hidden inert' : ''}>
       <ol class="set-list">${exercise.sets.map((set, i) => {
         const name = this.esc(exercise.name) + ' set ' + (i + 1);
+        const previousWeight = String(prior[i]?.kg ?? '');
         return `<li class="set-row" data-set="${i}">
-          <div class="set-info"><strong>Set ${i + 1}</strong><span class="muted">${prior[i] ? 'Previous · ' + this.esc(this.format(prior[i])) : 'No previous set'}</span></div>
-          <div class="set-fields">
-            <label>Weight (kg)<input type="number" inputmode="decimal" min="0" step="any" data-field="kg" aria-label="${name} weight (kg)" value="${this.esc(set.kg)}" placeholder="–"${set.done ? ' disabled' : ''}></label>
-            <label>Reps<input type="number" inputmode="numeric" min="1" step="1" data-field="reps" aria-label="${name} reps" value="${this.esc(set.reps)}" placeholder="–"${set.done ? ' disabled' : ''}></label>
+          <div class="set-row-content">
+            <div class="set-stat"><span>Set</span><strong class="set-value">${i + 1}</strong></div>
+            <div class="set-stat"><span>Previous</span><span class="set-value">${previousWeight ? this.esc(previousWeight) + ' kg' : '-'}</span></div>
+            <label><span>Weight (kg)</span><input type="number" inputmode="decimal" min="0" step="any" data-field="kg" aria-label="${name} weight (kg)" value="${this.esc(set.kg)}" placeholder="–"></label>
+            <label><span>Reps</span><input type="number" inputmode="numeric" min="1" step="1" data-field="reps" aria-label="${name} reps" value="${this.esc(set.reps)}" placeholder="–"></label>
             <button type="button" class="check" data-act="check" aria-label="Complete ${name}" aria-pressed="${set.done}"><span aria-hidden="true">✓</span></button>
           </div>
-          <div class="set-actions">${moveControls('set', i, exercise.sets.length)}<button type="button" class="quiet edit-set" data-act="edit-set" aria-label="Edit ${name}">Edit</button></div>
+          <button type="button" class="quiet remove-set" data-act="remove-set" aria-label="Delete ${name}" title="Delete set"><span class="remove-set-icon" aria-hidden="true">×</span><span class="remove-set-label" aria-hidden="true">Delete</span></button>
         </li>`;
     }).join('')}</ol>
       ${this.button('set', '+ Add set', 'outline add-set')}

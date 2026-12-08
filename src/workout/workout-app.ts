@@ -11,11 +11,11 @@ import { copyRoutine, drawTemplates, promptTemplate } from '../templates/templat
 import { createCollapsibleMotion } from '../workout/collapsible.js';
 import { dialog, redrawExercise } from '../workout/dialogs.js';
 import { handleClick, navigateAction, onInput, onKeydown, onToggle, registerEvents } from '../workout/events.js';
-import { addSetAction, collapseAction, moveExerciseAction, moveSetAction, restAction, toggleAction } from '../workout/exercise-actions.js';
+import { addSetAction, collapseAction, moveExerciseAction, restAction, toggleAction } from '../workout/exercise-actions.js';
 import { clearSetHighlight, positionMobileControls } from '../workout/layout.js';
 import { card, draw, setExerciseCollapsed, updateProgress } from '../workout/render.js';
 import { confirmAction, entryAction } from '../workout/session-actions.js';
-import { checkSetAction, editSetAction } from '../workout/set-actions.js';
+import { checkSetAction, removeSetAction } from '../workout/set-actions.js';
 import { closestIndex, commit, last, nextSet, tick } from '../workout/workout-data.js';
 export const main = requireElement('#main', HTMLElement);
 export class WorkoutApp {
@@ -80,8 +80,7 @@ export class WorkoutApp {
     restAction = restAction.bind(this);
     toggleAction = toggleAction.bind(this);
     moveExerciseAction = moveExerciseAction.bind(this);
-    moveSetAction = moveSetAction.bind(this);
-    editSetAction = editSetAction.bind(this);
+    removeSetAction = removeSetAction.bind(this);
     addSetAction = addSetAction.bind(this);
     checkSetAction = checkSetAction.bind(this);
     entryAction = entryAction.bind(this);
