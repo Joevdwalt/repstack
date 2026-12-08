@@ -48,21 +48,6 @@ export function moveExerciseAction(this: WorkoutApp, control: HTMLElement, actio
     panel.scrollIntoView({ block: 'nearest' });
     return;
 }
-export function moveSetAction(this: WorkoutApp, control: HTMLElement, action: string) {
-    const session = this.state.session;
-    if (!session)
-        return;
-    const exerciseIndex = this.closestIndex(control, 'ex');
-    const entry = session.ex[exerciseIndex];
-    if (!entry)
-        return;
-    const index = this.closestIndex(control, 'set'), direction = action === 'set-up' ? -1 : 1;
-    if (!moveItem(entry.sets, index, direction))
-        return;
-    this.redrawExercise(exerciseIndex, entry, { set: index + direction, action });
-    this.$('[data-ex="' + exerciseIndex + '"] [data-set="' + (index + direction) + '"]').scrollIntoView({ block: 'nearest' });
-    return;
-}
 export function addSetAction(this: WorkoutApp, control: HTMLElement) {
     const session = this.state.session;
     if (!session)

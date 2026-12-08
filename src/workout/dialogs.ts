@@ -9,17 +9,15 @@ export function dialog(this: WorkoutApp, html: string): void {
 }
 export function redrawExercise(this: WorkoutApp, index: number, exercise: Exercise, focus: {
     set: number;
-    action?: string;
 }): void {
-    const { set: focusSet, action: focusAction = 'edit-set' } = focus;
+    const { set: focusSet } = focus;
     this.collapsibleMotion.finishAll();
     this.save();
     this.$('[data-ex="' + index + '"]').outerHTML = this.card(exercise, index);
     this.updateProgress();
     const panel = this.$('[data-ex="' + index + '"]');
     const row = panel.querySelector('[data-set="' + focusSet + '"]');
-    const target = row?.querySelector<HTMLButtonElement>('[data-act="' + focusAction + '"]:not(:disabled)') ??
-        row?.querySelector<HTMLButtonElement>('.reorder-button:not(:disabled), [data-act="edit-set"]') ??
+    const target = row?.querySelector<HTMLButtonElement>('[data-act="check"]') ??
         requireElement('[data-act="set"]', HTMLButtonElement, panel);
     target.focus({ preventScroll: true });
 }

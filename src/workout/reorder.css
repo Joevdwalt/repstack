@@ -1,12 +1,6 @@
-.exercise-actions, .set-actions { display: flex; align-items: center; gap: 4px; }
+.exercise-actions { display: flex; align-items: center; gap: 4px; }
 .exercise-card > .heading { flex-wrap: wrap; }
 .exercise-card > .heading h3 { flex: 1; min-width: 0; }
 .reorder-button { display: grid; place-items: center; width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; font-size: 1.2rem; }
 .reorder-button:hover:not(:disabled) { background: #26384d; }
 .reorder-button:disabled { opacity: .3; }
-.set-row { grid-template-columns: minmax(0, 1fr) minmax(180px, 260px) auto; }
-.set-actions .edit-set { min-width: 44px; }
-@media (max-width: 520px) {
-  .set-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .set-actions { grid-column: 2; grid-row: 1; }
-}
