@@ -3,6 +3,7 @@ import type { WorkoutSet } from '../shared/workouts.js';
 import { onExerciseFocus, revealExerciseControl } from './layout.js';
 import { isValidSetField } from './set-actions.js';
 import { registerSetSwipe } from './set-swipe.js';
+import { propagateSetWeight } from './workout-data.js';
 import { main, type WorkoutApp } from '../workout/workout-app.js';
 export function handleClick(this: WorkoutApp, event: MouseEvent) {
     if (!(event.target instanceof Element))
@@ -60,12 +61,21 @@ export function onInput(this: WorkoutApp, event: Event) {
     const field = input.dataset.field;
     if (field !== 'kg' && field !== 'reps')
         return;
-    const set = this.state.session?.ex[this.closestIndex(input, 'ex')]?.sets[this.closestIndex(input, 'set')];
+    const exerciseIndex = this.closestIndex(input, 'ex');
+    const exercise = this.state.session?.ex[exerciseIndex];
+    if (!exercise)
+        return;
+    const set = exercise.sets[this.closestIndex(input, 'set')];
     if (!set)
         return;
-    this.rememberResumeExercise(this.closestIndex(input, 'ex'));
-    if (updateSetField(set, field, input, event.type === 'focusout'))
-        this.save();
+    this.rememberResumeExercise(exerciseIndex);
+    if (!updateSetField(set, field, input, event.type === 'focusout'))
+        return;
+    if (field === 'kg' && input.validity.valid) {
+        const updated = propagateSetWeight(exercise.sets, set);
+        updateWeightInputs(input, updated);
+    }
+    this.save();
 }
 function updateSetField(set: WorkoutSet, field: 'kg' | 'reps', input: HTMLInputElement, leavingField: boolean): boolean {
     if (set.done && !isValidSetField(input)) {
@@ -77,6 +87,14 @@ function updateSetField(set: WorkoutSet, field: 'kg' | 'reps', input: HTMLInputE
         return false;
     set[field] = input.value;
     return true;
+}
+function updateWeightInputs(input: HTMLInputElement, indices: number[]) {
+    const exercise = input.closest('[data-ex]');
+    for (const index of indices) {
+        const sibling = exercise?.querySelector<HTMLInputElement>(`[data-set="${index}"] input[data-field="kg"]`);
+        if (sibling)
+            sibling.value = input.value;
+    }
 }
 export function onKeydown(this: WorkoutApp, event: KeyboardEvent) {
     if (event.key !== 'Escape')

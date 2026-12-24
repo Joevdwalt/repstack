@@ -5,6 +5,18 @@ export function nextSet(this: WorkoutApp, name: string, index: number, templateS
     const values = previous[index] ?? templateSet ?? previous.at(-1);
     return { kg: values?.kg ?? '', reps: values?.reps ?? '', done: false };
 }
+export function propagateSetWeight(sets: WorkoutSet[], editedSet: WorkoutSet): number[] {
+    const updated: number[] = [];
+    if (editedSet.done)
+        return updated;
+    for (const [index, set] of sets.entries()) {
+        if (set === editedSet || set.done)
+            continue;
+        set.kg = editedSet.kg;
+        updated.push(index);
+    }
+    return updated;
+}
 export function last(this: WorkoutApp, name: string): WorkoutSet[] {
     for (const log of this.state.logs) {
         const exercise = log.ex.find(entry => entry.name.toLowerCase() === name.toLowerCase());
