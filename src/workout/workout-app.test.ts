@@ -32,6 +32,20 @@ function submit(selector: string) {
     assert.ok(form, selector);
     form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
 }
+function suggestions() {
+    return Array.from(app.modal.querySelectorAll<HTMLButtonElement>('.choices button'));
+}
+function selectSuggestion(name: string) {
+    const button = suggestions().find(choice => choice.dataset.name === name);
+    assert.ok(button?.type === 'submit' && button.formNoValidate, name);
+    // JSDOM does not honor formnovalidate on submit buttons.
+    button.form!.dispatchEvent(new dom.window.SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: button }));
+}
+function addCustomExercise(name: string) {
+    click('[data-act="exercise"]');
+    app.modal.querySelector<HTMLInputElement>('#entry input')!.value = name;
+    click('#entry .solid');
+}
 function enterValue(input: HTMLInputElement, value: string) {
     input.value = value;
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
@@ -85,7 +99,7 @@ after(() => { mock.restoreAll(); mock.timers.reset(); dom.window.close(); });
 test('starts a workout, adds an exercise, validates and completes sets, and saves history', () => {
     click('[data-act="new"]');
     click('[data-act="exercise"]');
-    click('[data-name="Squat"]');
+    selectSuggestion('Squat');
     assert.equal(app.state.session?.ex[0].name, 'Squat');
     const reps = dom.window.document.querySelector<HTMLInputElement>('[data-field="reps"]')!;
     enterValue(reps, '8');
@@ -99,6 +113,51 @@ test('starts a workout, adds an exercise, validates and completes sets, and save
     assert.equal(app.state.logs[0].ex[0].sets[0].reps, '8');
     click('#history');
     assert.match(dom.window.document.querySelector('#main')!.textContent!, /Squat/);
+});
+test('suggestions keep the first spelling and previous sets come from the latest matching workout', () => {
+    const historical = 'Landmine "Row" <strong>';
+    const older = { name: historical, sets: [{ kg: 10, reps: 5, done: true }] };
+    const latest = { name: ` ${historical.toUpperCase()} `, sets: [{ kg: 42, reps: 8, done: true }, { kg: 45, reps: 6, done: true }] };
+    app.state.logs = [
+        { title: 'Older', start: 1, end: 2, rest: 0, ex: [older] },
+        { title: 'Latest', start: 3, end: 4, rest: 0, ex: [latest, older, { name: ' squat ', sets: [] }] },
+    ];
+    app.state.templates = [{ title: 'Template', ex: [{ name: ' ', sets: [] }, older, { name: ' Pullover ', sets: [{ kg: 20, reps: 10, done: false }] }] }];
+    click('[data-act="new"]');
+    click('[data-act="exercise"]');
+    assert.deepEqual(suggestions().map(button => button.textContent), ['Ab Wheel', 'Bench Press', 'Squat', 'Deadlift', 'Lat Pulldown', 'Shoulder Press', 'Seated Row', 'Biceps Curl', historical, 'Pullover']);
+    assert.equal(app.modal.querySelector('.choices strong'), null);
+    selectSuggestion(historical);
+    assert.equal(app.state.session?.ex[0].name, historical);
+    assert.deepEqual(app.state.session?.ex[0].sets[0], { kg: 42, reps: 8, done: false });
+    assert.deepEqual(app.nextSet(historical, 1), { kg: 45, reps: 6, done: false });
+    click('[data-act="set"]');
+    click('[data-act="exercise"]');
+    selectSuggestion('Pullover');
+    assert.deepEqual(app.state.session?.ex[1].sets[0], { kg: '', reps: '', done: false });
+    assert.deepEqual(Array.from(dom.window.document.querySelectorAll('.set-stat:nth-child(2) .set-value'), value => value.textContent), ['42 kg', '45 kg', '-']);
+});
+test('reopening suggestions reflects saved workouts and template additions and deletions', () => {
+    click('[data-act="new"]');
+    addCustomExercise('Lateral raise');
+    enterValue(setField(0, 0, 'reps'), '8');
+    click('[data-act="check"]');
+    click('[data-act="finish"]');
+    click('#confirm');
+    click('[data-act="new"]');
+    addCustomExercise('Reverse fly');
+    click('[data-act="save-template"]');
+    submit('#template-form');
+    click('#active');
+    click('[data-act="exercise"]');
+    assert.deepEqual(suggestions().slice(-2).map(button => button.dataset.name), ['Lateral raise', 'Reverse fly']);
+    app.modal.close();
+    click('#templates');
+    click('[data-act="delete-template"]');
+    click('#delete-template');
+    click('#active');
+    click('[data-act="exercise"]');
+    assert.equal(suggestions().at(-1)?.dataset.name, 'Lateral raise');
 });
 test('restores the active exercise for the same workout session', () => {
     app.state.session = { title: 'Session', start: 44, rest: Date.now() + 30000, ex: [

@@ -1,22 +1,33 @@
 import { requireElement } from '../shared/elements.js';
 import { type WorkoutApp } from '../workout/workout-app.js';
+import { exerciseSuggestions } from './workout-data.js';
+
+function renderExerciseSuggestions(form: HTMLFormElement, names: string[]): void {
+    const choices = requireElement('.choices', HTMLElement, form);
+    for (const name of names) {
+        const button = document.createElement('button');
+        button.type = 'submit';
+        button.formNoValidate = true;
+        button.dataset.name = name;
+        button.textContent = name;
+        choices.append(button);
+    }
+}
+
 export function entryAction(this: WorkoutApp, control: HTMLElement, action: string) {
     const session = this.state.session;
     if (!session)
         return;
     const adding = action === 'exercise';
-    this.dialog('<h2>' + (adding ? 'Add exercise' : 'Rename workout') + '</h2><form id="entry"><input required maxlength="80" aria-label="Name" placeholder="Exercise name" value="' + (adding ? '' : this.esc(session.title)) + '">' + (adding ? '<div class="choices">' + this.names.map(name => '<button type="button" data-name="' + name + '">' + name + '</button>').join('') + '</div>' : '') + '<button class="solid">' + (adding ? 'Add exercise' : 'Save name') + '</button></form>');
+    this.dialog('<h2>' + (adding ? 'Add exercise' : 'Rename workout') + '</h2><form id="entry"><input required maxlength="80" aria-label="Name" placeholder="Exercise name" value="' + (adding ? '' : this.esc(session.title)) + '"><button class="solid">' + (adding ? 'Add exercise' : 'Save name') + '</button>' + (adding ? '<div class="choices"></div>' : '') + '</form>');
     const form = requireElement('#entry', HTMLFormElement);
     const input = requireElement('input', HTMLInputElement, form);
-    form.onclick = event => {
-        if (event.target instanceof HTMLButtonElement && event.target.dataset.name) {
-            input.value = event.target.dataset.name;
-            form.requestSubmit();
-        }
-    };
+    if (adding)
+        renderExerciseSuggestions(form, exerciseSuggestions(this.state));
     form.onsubmit = event => {
         event.preventDefault();
-        const name = input.value.trim();
+        const suggestion = event.submitter instanceof HTMLButtonElement ? event.submitter.dataset.name : undefined;
+        const name = (suggestion ?? input.value).trim();
         if (!name)
             return;
         if (adding) {

@@ -279,8 +279,8 @@ dialog > form { display: flex; justify-content: flex-end; }
 .close { min-width: 44px; min-height: 44px; font-size: 1.35rem; }
 dialog #content p { margin: 10px 0; }
 #entry > input { margin: 12px 0; }
-.choices { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-.choices button { border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--raised); }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; max-height: min(12rem, 30dvh); overflow-y: auto; }
+.choices button { border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--raised); max-width: 100%; overflow-wrap: anywhere; }
 
 @media (max-width: 800px) {
   html { scroll-padding-bottom: calc(24px + var(--dock-height)); }
