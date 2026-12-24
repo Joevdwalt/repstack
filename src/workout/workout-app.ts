@@ -54,7 +54,6 @@ export class WorkoutApp {
         enableSound: () => void;
         open: () => void;
     };
-    names!: string[];
     viewport!: VisualViewport | null;
     card = card.bind(this);
     draw = draw.bind(this);
@@ -160,7 +159,6 @@ export class WorkoutApp {
             setDuration: seconds => { this.state.timerSettings.seconds = seconds; },
             save: this.save,
         });
-        this.names = ['Ab Wheel', 'Bench Press', 'Squat', 'Deadlift', 'Lat Pulldown', 'Shoulder Press', 'Seated Row', 'Biceps Curl'];
         this.viewport = window.visualViewport;
     }
 }
