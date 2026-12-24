@@ -36,6 +36,31 @@ function enterValue(input: HTMLInputElement, value: string) {
     input.value = value;
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
 }
+function drawWorkoutWithMultipleSets() {
+    app.state.session = { title: 'Session', start: 1, rest: 0, ex: [
+        { name: 'Squat', sets: [
+            { kg: '10', reps: '5', done: false },
+            { kg: '20', reps: '6', done: false },
+            { kg: '30', reps: '7', done: true },
+            { kg: '40', reps: '8', done: false },
+        ] },
+        { name: 'Row', sets: [{ kg: '15', reps: '9', done: false }] },
+    ] };
+    app.draw();
+}
+function setField(exerciseIndex: number, setIndex: number, field: 'kg' | 'reps') {
+    const selector = `[data-ex="${exerciseIndex}"] [data-set="${setIndex}"] input[data-field="${field}"]`;
+    const input = dom.window.document.querySelector<HTMLInputElement>(selector);
+    assert.ok(input, selector);
+    return input;
+}
+function assertSetValues(field: 'kg' | 'reps', expected: string[][]) {
+    const rendered = expected.map((sets, exerciseIndex) => sets.map((_, setIndex) => setField(exerciseIndex, setIndex, field).value));
+    const saved = JSON.parse(localStorage.getItem(app.storageKey)!) as WorkoutSnapshot;
+    assert.deepEqual(rendered, expected);
+    assert.deepEqual(app.state.session?.ex.map(exercise => exercise.sets.map(set => set[field])), expected);
+    assert.deepEqual(saved.session?.ex.map(exercise => exercise.sets.map(set => set[field])), expected);
+}
 function touch(target: Element, type: string, clientX: number, clientY = 0) {
     const event = new dom.window.MouseEvent(type, { bubbles: true, clientX, clientY });
     target.dispatchEvent(Object.assign(event, { pointerType: 'touch', pointerId: 1, isPrimary: true }));
@@ -106,6 +131,40 @@ test('completed sets accept valid inline edits and retain completion', () => {
     assert.equal(app.state.session, null);
     assert.equal(app.state.logs[0].ex[0].sets[0].reps, '9');
     assert.equal(app.state.logs[0].ex[0].sets[0].kg, '42.5');
+});
+test('unfinished weight edits update sets above and below while retaining focus', () => {
+    drawWorkoutWithMultipleSets();
+    const weight = setField(0, 1, 'kg');
+    weight.focus();
+    enterValue(weight, '27.5');
+    assertSetValues('kg', [['27.5', '27.5', '30', '27.5'], ['15']]);
+    enterValue(weight, '0');
+    assertSetValues('kg', [['0', '0', '30', '0'], ['15']]);
+    enterValue(weight, '');
+    assertSetValues('kg', [['', '', '30', ''], ['15']]);
+    assertSetValues('reps', [['5', '6', '7', '8'], ['9']]);
+    assert.equal(dom.window.document.activeElement, weight);
+});
+test('completed weight edits and unfinished rep edits stay on the edited set', () => {
+    drawWorkoutWithMultipleSets();
+    enterValue(setField(0, 2, 'kg'), '35');
+    assertSetValues('kg', [['10', '20', '35', '40'], ['15']]);
+    enterValue(setField(0, 2, 'kg'), '');
+    assertSetValues('kg', [['10', '20', '', '40'], ['15']]);
+    enterValue(setField(0, 1, 'reps'), '12');
+    assertSetValues('reps', [['5', '12', '7', '8'], ['9']]);
+    assertSetValues('kg', [['10', '20', '', '40'], ['15']]);
+});
+test('invalid or incomplete weight input stays on the edited set', () => {
+    drawWorkoutWithMultipleSets();
+    const weight = setField(0, 1, 'kg');
+    enterValue(weight, '-1');
+    assert.equal(weight.validity.rangeUnderflow, true);
+    assertSetValues('kg', [['10', '-1', '30', '40'], ['15']]);
+    // JSDOM sanitizes incomplete numbers to empty without reporting badInput.
+    Object.defineProperty(weight, 'validity', { value: { badInput: true, valid: false } });
+    enterValue(weight, '-');
+    assertSetValues('kg', [['10', '', '30', '40'], ['15']]);
 });
 test('templates preserve set values and require confirmation to replace an active workout', () => {
     app.state.session = { title: 'Original', start: 1, rest: 0, ex: [{ name: 'Row', sets: [{ kg: 25, reps: 10, done: false }] }] };
